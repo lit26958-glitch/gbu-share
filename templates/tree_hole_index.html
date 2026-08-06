@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>🌳 匿名树洞 · 校园论坛</title>
+    {% include "partials/theme_bootstrap.html" %}
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="forum-layout">
+
+    <aside class="left-panel">
+
+        <div class="user-card">
+
+            <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
+                 class="big-avatar">
+
+            {% if session.get('user_id') %}
+                <h3>{{ session.get('nickname') }}</h3>
+                <a href="/user/{{ session.get('user_id') }}" class="small-btn">我的主页</a>
+                {% include "_notification_link.html" %}
+                <form method="POST" action="/logout" class="inline-action-form">
+                    {{ csrf_field() }}
+                    <button type="submit" class="small-btn">退出登录</button>
+                </form>
+            {% else %}
+                <h3>欢迎光临</h3>
+                <a href="/login" class="small-btn">登录</a>
+            {% endif %}
+
+        </div>
+
+        {% include "partials/sidebar_home_link.html" %}
+
+        <nav class="side-nav">
+            <a href="/" class="topic-nav-link topic-all"><span class="topic-icon">💬</span>全部主题</a>
+            <div class="side-nav-heading"><span class="topic-icon">▦</span>标签</div>
+            <a href="/announcements" class="topic-nav-link topic-announcement"><span class="topic-icon">📢</span>站内公告</a>
+            <a href="/tree-hole" class="topic-nav-link topic-anon active-nav">
+                <span class="topic-icon">🌳</span>匿名树洞
+            </a>
+            {% for item in sidebar_nav_items %}
+                <a href="{{ url_for('core.tag', tag_name=item.label) }}"
+                   class="topic-nav-link topic-{{ item.key }}"><span class="topic-icon">{{ item.icon }}</span>{{ item.label }}</a>
+            {% endfor %}
+        </nav>
+
+    </aside>
+
+
+    <main class="forum-main">
+
+        {% include "partials/back_link.html" %}
+
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="flash-message">{{ message | safe }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <section class="tree-hole-hero">
+            <h1>🌳 匿名树洞</h1>
+            <p class="tree-hole-tagline">
+                在这里写下不愿署名的想法、吐槽和秘密。
+                所有投稿由 <strong>🌳 树洞君</strong> 审核后代为发布——你的真实身份不会出现在帖子上。
+            </p>
+
+            <div class="tree-hole-action-row">
+                {% if session.get('user_id') %}
+                    {% if is_tree_hole_admin %}
+                        <a href="/admin/tree-hole" class="publish-btn">
+                            🌳 我审树洞
+                            {% if pending_count %}
+                                <span class="tree-hole-badge">{{ pending_count }} 待审</span>
+                            {% endif %}
+                        </a>
+                    {% else %}
+                        <a href="/tree-hole/submit" class="publish-btn">📨 我要投稿</a>
+                        <a href="/tree-hole/my" class="small-btn">📜 我的投稿</a>
+                    {% endif %}
+                {% else %}
+                    <a href="/login?next=/tree-hole/submit" class="publish-btn">登录后投稿</a>
+                {% endif %}
+
+                <a href="/?tag=匿名树洞" class="small-btn">浏览所有树洞贴 →</a>
+            </div>
+        </section>
+
+        <section class="tree-hole-guide">
+            <h2>📌 树洞使用须知</h2>
+            <ul>
+                <li>所有投稿先由树洞管理员审核，通过后由「🌳 树洞君」账号发出。</li>
+                <li>投稿时可选「匿名」或「署名」：
+                    匿名 → 帖子里没有任何能指向你的信息；
+                    署名 → 帖子末尾会附上你的昵称。</li>
+                <li>不论你选匿名还是署名，<strong>评论区的互动都是实名的</strong>。
+                    只有你作为原投稿人，可以选择以「🌟 投稿人」身份回复。</li>
+                <li>请勿投稿包含人身攻击、隐私泄露、违法违规的内容，审核会被驳回。</li>
+                <li>站点管理员仍可在举报处理时查到投稿人，匿名 ≠ 免责。</li>
+            </ul>
+        </section>
+
+    </main>
+
+</div>
+
+<script src="{{ url_for('static', filename='site.js') }}"></script>
+</body>
+</html>

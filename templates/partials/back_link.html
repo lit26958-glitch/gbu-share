@@ -1,0 +1,30 @@
+{#
+    主体顶部「返回」按钮。
+
+    需要由路由层在 render_template 时传入 back_link 字典：
+        back_link = {
+            "href":         上一页/默认上一级的相对 URL,
+            "label":        命中 fallback 时显示的「返回 XX」中的 XX，
+                            例如 "公告中心"、"管理后台"、"TA 的主页",
+            "hit_referrer": True 表示 href 取自同站 referrer，
+                            False 表示用的是页面默认 fallback,
+        }
+
+    显示规则：
+    - hit_referrer 为 True  → 文案统一显示 ← 返回（用户从哪儿来回哪儿去）
+    - hit_referrer 为 False → 文案显示 ← 返回 {{ label }}
+                              （referrer 丢失或不可信，告诉用户实际跳到哪）
+
+    后端 helper：app.py 的 resolve_back_target()。
+#}
+{% if back_link %}
+    <a href="{{ back_link.href }}"
+       class="back-link"
+       title="{{ '返回上一页：' ~ back_link.href if back_link.hit_referrer else '返回 ' ~ back_link.label }}">
+        {% if back_link.hit_referrer %}
+            ← 返回
+        {% else %}
+            ← 返回{{ back_link.label }}
+        {% endif %}
+    </a>
+{% endif %}

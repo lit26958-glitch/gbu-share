@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>{{ user.username }} 的主页</title>
+
+    {% include "partials/theme_bootstrap.html" %}
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="forum-layout">
+
+    <!-- ================= 左侧栏 ================= -->
+    <aside class="left-panel">
+
+        <div class="user-card">
+
+            <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
+                 class="big-avatar">
+
+            {% if session.get('user_id') %}
+
+                <h3>{{ session.get('nickname') }}</h3>
+
+                {% if session.get('user_id') != user.id %}
+                    <a href="/user/{{ session.get('user_id') }}"
+                       class="small-btn">
+                        我的主页
+                    </a>
+                {% endif %}
+
+                {% include "_notification_link.html" %}
+
+                <form method="POST"
+                      action="/logout"
+                      class="inline-action-form">
+                    {{ csrf_field() }}
+                    <button type="submit"
+                            class="small-btn">
+                        退出登录
+                    </button>
+                </form>
+
+            {% else %}
+
+                <h3>欢迎光临</h3>
+                <a href="/login" class="small-btn">登录</a>
+
+            {% endif %}
+
+        </div>
+
+        {% include "partials/sidebar_home_link.html" %}
+
+        <nav class="side-nav">
+            <a href="/" class="topic-nav-link topic-all"><span class="topic-icon">💬</span>全部主题</a>
+            <div class="side-nav-heading"><span class="topic-icon">▦</span>标签</div>
+            <a href="/announcements" class="topic-nav-link topic-announcement"><span class="topic-icon">📢</span>站内公告</a>
+            <a href="/tree-hole" class="topic-nav-link topic-anon">
+                <span class="topic-icon">🌳</span>
+                匿名树洞
+            </a>
+            {% for item in sidebar_nav_items %}
+                <a href="{{ url_for('core.tag', tag_name=item.label) }}"
+                   class="topic-nav-link topic-{{ item.key }}"><span class="topic-icon">{{ item.icon }}</span>{{ item.label }}</a>
+            {% endfor %}
+        </nav>
+
+    </aside>
+
+
+    <!-- ================= 用户主页主体 ================= -->
+    <main class="forum-main">
+
+        {% include "partials/back_link.html" %}
+
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="flash-message">
+                        {{ message | safe }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+
+        <!-- 用户主页卡片 -->
+        <div class="profile-card">
+
+            <!-- 背景图区域 -->
+            <div class="profile-cover"
+                 {% if user.background_image %}
+                    style="background-image: url('{{ url_for('static', filename=user.background_image) }}');"
+                 {% endif %}>
+
+                {% if not user.background_image %}
+                    <span>校园分享平台 CampusShare</span>
+                {% endif %}
+
+            </div>
+
+
+            <div class="profile-header">
+
+                <!--
+                    自己的主页：
+                    选择图片后先进入前端裁剪面板，再把 canvas 生成的正方形头像提交给后端。
+                    字段：avatar 原图文件，cropped_avatar_data 裁剪后的 PNG data URL。
+                -->
+                {% if session.get('user_id') == user.id %}
+
+                    <form method="POST"
+                          action="/user/media"
+                          enctype="multipart/form-data"
+                          class="avatar-upload-form">
+                        {{ csrf_field() }}
+
+                        <label for="avatar-upload">
+                            <img src="{{ avatar_url(user.avatar, user.username, user.id) }}"
+                                 class="profile-avatar"
+                                 title="点击选择头像图片">
+                        </label>
+
+                        <input type="file"
+                               id="avatar-upload"
+                               name="avatar"
+                               accept="image/*"
+                               style="display: none;">
+
+                        <input type="hidden"
+                               id="cropped-avatar-data"
+                               name="cropped_avatar_data">
+
+                        <div class="avatar-crop-panel"
+                             id="avatar-crop-panel"
+                             style="display: none;">
+
+                            <canvas id="avatar-crop-canvas"
+                                    width="240"
+                                    height="240"></canvas>
+
+                            <label for="avatar-zoom">缩放头像</label>
+                            <input type="range"
+                                   id="avatar-zoom"
+                                   min="1"
+                                   max="3"
+                                   step="0.01"
+                                   value="1">
+
+                            <div class="avatar-crop-actions">
+                                <button type="submit"
+                                        id="avatar-save-btn">
+                                    保存头像
+                                </button>
+
+                                <button type="button"
+                                        class="ghost-btn"
+                                        id="avatar-cancel-btn">
+                                    取消
+                                </button>
+                            </div>
+
+                        </div>
+
+                    </form>
+
+                {% else %}
+
+                    <img src="{{ avatar_url(user.avatar, user.username, user.id) }}"
+                         class="profile-avatar">
+
+                {% endif %}
+
+
+                <div class="profile-main-info">
+
+                    <h1>{{ user.username }}</h1>
+
+                    <p class="profile-signature">
+                        {{ user.signature }}
+                    </p>
+
+                    <!-- 统计数据 -->
+                    <div class="profile-stats">
+
+                        <span>发帖 {{ user.post_count }}</span>
+                        <span>获赞 {{ user.total_likes }}</span>
+                        <span>评论 {{ user.total_comments }}</span>
+                        <span>浏览 {{ user.total_views }}</span>
+
+                        <a href="/user/{{ user.id }}/following">
+                            关注 {{ user.following_count }}
+                        </a>
+
+                        <a href="/user/{{ user.id }}/followers">
+                            粉丝 {{ user.fan_count }}
+                        </a>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <section class="profile-insight-panel">
+                <div class="profile-insight-main">
+                    <span class="section-eyebrow">Profile Intelligence</span>
+                    <h2>个人内容画像</h2>
+                    <p>根据公开发帖和互动数据生成，方便其他同学快速了解 TA 擅长讨论什么。</p>
+                </div>
+
+                <div class="profile-insight-grid">
+                    <div class="profile-insight-card">
+                        <span>常发专题</span>
+                        {% if user.top_topics %}
+                            <div class="profile-topic-list">
+                                {% for topic in user.top_topics %}
+                                    <a href="{{ url_for('core.tag', tag_name=topic.label) }}"
+                                       class="topic-chip topic-{{ topic.key }}">
+                                        {{ topic.icon }} {{ topic.label }} · {{ topic.count }}
+                                    </a>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <strong>暂无画像</strong>
+                            <small>发布帖子后自动生成</small>
+                        {% endif %}
+                    </div>
+
+                    <div class="profile-insight-card">
+                        <span>互动热度</span>
+                        <strong>{{ user.total_likes + user.total_comments + user.total_views }}</strong>
+                        <small>点赞 + 评论 + 浏览</small>
+                    </div>
+
+                    {% if user.featured_post %}
+                        <a href="/post/{{ user.featured_post.id }}?source=profile"
+                           class="profile-insight-card profile-featured-post">
+                            <span>代表帖子</span>
+                            <strong>{{ user.featured_post.title }}</strong>
+                            <small>{% if user.featured_post.profile_pinned %}主页置顶{% else %}最近发布{% endif %}</small>
+                        </a>
+                    {% endif %}
+                </div>
+            </section>
+
+
+            <!-- 自己主页：修改签名 + 上传背景图 -->
+            {% if session.get('user_id') == user.id %}
+
+                <button type="button"
+                        class="action-btn signature-toggle-btn"
+                        onclick="toggleSignatureEditor()">
+                    编辑签名
+                </button>
+
+                <!-- 修改签名：默认隐藏，点击“编辑签名”后展开 -->
+                <form method="POST"
+                      action="/user/signature"
+                      class="signature-form"
+                      id="signature-editor"
+                      style="display: none;">
+                    {{ csrf_field() }}
+
+                    <label>个性签名</label>
+
+                    <textarea name="signature"
+                              placeholder="写一句你的个性签名吧...">{{ user.signature }}</textarea>
+
+                    <div class="signature-actions">
+                        <button type="submit">
+                            保存签名
+                        </button>
+
+                        <button type="button"
+                                class="ghost-btn"
+                                onclick="toggleSignatureEditor(false)">
+                            取消
+                        </button>
+                    </div>
+
+                </form>
+
+
+                <!-- 上传背景图 -->
+                <form method="POST"
+                      action="/user/media"
+                      enctype="multipart/form-data"
+                      class="media-upload-form">
+                    {{ csrf_field() }}
+
+                    <label>更换主页背景</label>
+
+                    <input type="file"
+                           id="background-upload"
+                           name="background_image"
+                           accept="image/*">
+
+                    <input type="hidden"
+                           id="cropped-background-data"
+                           name="cropped_background_data">
+
+                    <div id="background-crop-panel"
+                         class="background-crop-panel"
+                         style="display: none;">
+
+                        <canvas id="background-crop-canvas"
+                                width="900"
+                                height="320"></canvas>
+
+                        <label class="crop-zoom-label">
+                            缩放
+                            <input type="range"
+                                   id="background-zoom"
+                                   min="1"
+                                   max="3"
+                                   step="0.01"
+                                   value="1">
+                        </label>
+
+                        <button type="button"
+                                id="background-cancel-btn"
+                                class="ghost-btn">
+                            取消裁剪
+                        </button>
+                    </div>
+
+                    <button type="submit">
+                        上传背景图
+                    </button>
+
+                </form>
+
+            {% elif session.get('user_id') %}
+
+                <!-- 访问别人主页：关注 / 取消关注 -->
+                {% if followed %}
+
+                    <form method="POST"
+                          action="/unfollow/{{ user.id }}"
+                          class="inline-action-form">
+                        {{ csrf_field() }}
+                        <button type="submit"
+                                class="follow-btn">
+                            已关注，点击取消
+                        </button>
+                    </form>
+
+                {% else %}
+
+                    <form method="POST"
+                          action="/follow/{{ user.id }}"
+                          class="inline-action-form">
+                        {{ csrf_field() }}
+                        <button type="submit"
+                                class="follow-btn">
+                            关注 TA
+                        </button>
+                    </form>
+
+                {% endif %}
+
+            {% endif %}
+
+        </div>
+
+
+        <!-- 用户帖子列表 -->
+        <h2>TA 发布的帖子</h2>
+
+        {% if posts %}
+
+            {% for post in posts %}
+
+                <div class="forum-post"
+                     onclick="location.href='/post/{{ post.id }}?source=profile'">
+
+                    {% if post.images %}
+                        <img src="{{ url_for('static', filename=post.images[0]) }}"
+                             class="post-thumb"
+                             alt="帖子图片缩略图">
+                    {% endif %}
+
+                    <div class="post-center">
+
+                        <div class="forum-title">
+                            {% if post.profile_pinned %}
+                                <span class="pin-badge">个人置顶</span>
+                            {% endif %}
+                            {% if post.is_anonymous %}
+                                <span class="pin-badge" style="background: rgba(125, 107, 255, 0.16); color: #5a4ad6; border-color: rgba(125, 107, 255, 0.36);">
+                                    🌳 匿名 · 仅自己可见
+                                </span>
+                            {% endif %}
+                            {{ post.title }}
+                        </div>
+
+                        <div class="forum-meta">
+                            {% for badge in post.tag_badges %}
+                                <span class="topic-chip topic-{{ badge.key }}">{{ badge.icon }} {{ badge.label }}</span>
+                            {% endfor %}
+                            {% if post.images %}
+                                <span class="post-feature-badge">图片 {{ post.images | length }}</span>
+                            {% endif %}
+                            {% if post.has_attachment %}
+                                <span class="post-feature-badge">文件</span>
+                            {% endif %}
+                            {% if post.has_poll %}
+                                <span class="post-feature-badge">投票</span>
+                            {% endif %}
+                            ｜ {{ post.created_at }}
+                        </div>
+
+                    </div>
+
+                    <div class="post-right">
+                        <span>👀 {{ post.view_count }}</span>
+                        <span>💬 {{ post.comment_count }}</span>
+                        <span>👍 {{ post.like_count }}</span>
+                        {% if session.get('user_id') == user.id %}
+                            <form method="POST"
+                                  action="/post/{{ post.id }}/profile-pin"
+                                  class="inline-action-form"
+                                  onclick="event.stopPropagation();">
+                                {{ csrf_field() }}
+                                <input type="hidden"
+                                       name="pinned"
+                                       value="{% if post.profile_pinned %}0{% else %}1{% endif %}">
+                                <button type="submit"
+                                        class="pin-action-btn">
+                                    {% if post.profile_pinned %}取消置顶{% else %}主页置顶{% endif %}
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
+
+                </div>
+
+            {% endfor %}
+
+        {% else %}
+
+            <div class="empty-box">
+                TA 还没有发布过帖子。
+            </div>
+
+        {% endif %}
+
+    </main>
+
+</div>
+
+<script>
+function toggleSignatureEditor(forceOpen) {
+    const editor = document.getElementById("signature-editor");
+
+    if (!editor) {
+        return;
+    }
+
+    const shouldOpen = typeof forceOpen === "boolean"
+        ? forceOpen
+        : editor.style.display === "none";
+
+    editor.style.display = shouldOpen ? "block" : "none";
+}
+
+const avatarInput = document.getElementById("avatar-upload");
+const cropPanel = document.getElementById("avatar-crop-panel");
+const cropCanvas = document.getElementById("avatar-crop-canvas");
+const croppedAvatarData = document.getElementById("cropped-avatar-data");
+const zoomInput = document.getElementById("avatar-zoom");
+const cancelCropBtn = document.getElementById("avatar-cancel-btn");
+const avatarForm = document.querySelector(".avatar-upload-form");
+
+if (avatarInput && cropCanvas && cropPanel && zoomInput && avatarForm) {
+    const context = cropCanvas.getContext("2d");
+    const cropState = {
+        image: null,
+        baseScale: 1,
+        zoom: 1,
+        offsetX: 0,
+        offsetY: 0,
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+    };
+
+    function drawAvatarCrop() {
+        if (!cropState.image) {
+            return;
+        }
+
+        const canvasSize = cropCanvas.width;
+        const scale = cropState.baseScale * cropState.zoom;
+        const width = cropState.image.width * scale;
+        const height = cropState.image.height * scale;
+        const x = (canvasSize - width) / 2 + cropState.offsetX;
+        const y = (canvasSize - height) / 2 + cropState.offsetY;
+
+        context.clearRect(0, 0, canvasSize, canvasSize);
+        context.fillStyle = "#f8ffff";
+        context.fillRect(0, 0, canvasSize, canvasSize);
+        context.drawImage(cropState.image, x, y, width, height);
+
+        context.save();
+        context.strokeStyle = "rgba(0, 183, 194, 0.95)";
+        context.lineWidth = 4;
+        context.beginPath();
+        context.arc(canvasSize / 2, canvasSize / 2, canvasSize / 2 - 3, 0, Math.PI * 2);
+        context.stroke();
+        context.restore();
+
+        croppedAvatarData.value = cropCanvas.toDataURL("image/png");
+    }
+
+    function pointerPosition(event) {
+        const point = event.touches ? event.touches[0] : event;
+        return {
+            x: point.clientX,
+            y: point.clientY,
+        };
+    }
+
+    avatarInput.addEventListener("change", function () {
+        const file = avatarInput.files && avatarInput.files[0];
+
+        if (!file) {
+            return;
+        }
+
+        const reader = new FileReader();
+
+        reader.onload = function () {
+            const image = new Image();
+
+            image.onload = function () {
+                cropState.image = image;
+                cropState.baseScale = Math.max(
+                    cropCanvas.width / image.width,
+                    cropCanvas.height / image.height
+                );
+                cropState.zoom = 1;
+                cropState.offsetX = 0;
+                cropState.offsetY = 0;
+                zoomInput.value = "1";
+                cropPanel.style.display = "block";
+                drawAvatarCrop();
+            };
+
+            image.src = reader.result;
+        };
+
+        reader.readAsDataURL(file);
+    });
+
+    zoomInput.addEventListener("input", function () {
+        cropState.zoom = Number(zoomInput.value);
+        drawAvatarCrop();
+    });
+
+    cropCanvas.addEventListener("mousedown", function (event) {
+        const point = pointerPosition(event);
+        cropState.dragging = true;
+        cropState.lastX = point.x;
+        cropState.lastY = point.y;
+    });
+
+    cropCanvas.addEventListener("touchstart", function (event) {
+        const point = pointerPosition(event);
+        cropState.dragging = true;
+        cropState.lastX = point.x;
+        cropState.lastY = point.y;
+        event.preventDefault();
+    }, { passive: false });
+
+    window.addEventListener("mousemove", function (event) {
+        if (!cropState.dragging) {
+            return;
+        }
+
+        const point = pointerPosition(event);
+        cropState.offsetX += point.x - cropState.lastX;
+        cropState.offsetY += point.y - cropState.lastY;
+        cropState.lastX = point.x;
+        cropState.lastY = point.y;
+        drawAvatarCrop();
+    });
+
+    window.addEventListener("touchmove", function (event) {
+        if (!cropState.dragging) {
+            return;
+        }
+
+        const point = pointerPosition(event);
+        cropState.offsetX += point.x - cropState.lastX;
+        cropState.offsetY += point.y - cropState.lastY;
+        cropState.lastX = point.x;
+        cropState.lastY = point.y;
+        drawAvatarCrop();
+        event.preventDefault();
+    }, { passive: false });
+
+    window.addEventListener("mouseup", function () {
+        cropState.dragging = false;
+    });
+
+    window.addEventListener("touchend", function () {
+        cropState.dragging = false;
+    });
+
+    avatarForm.addEventListener("submit", function () {
+        drawAvatarCrop();
+    });
+
+    if (cancelCropBtn) {
+        cancelCropBtn.addEventListener("click", function () {
+            avatarInput.value = "";
+            croppedAvatarData.value = "";
+            cropPanel.style.display = "none";
+        });
+    }
+}
+
+const backgroundInput = document.getElementById("background-upload");
+const backgroundPanel = document.getElementById("background-crop-panel");
+const backgroundCanvas = document.getElementById("background-crop-canvas");
+const croppedBackgroundData = document.getElementById("cropped-background-data");
+const backgroundZoom = document.getElementById("background-zoom");
+const backgroundCancelBtn = document.getElementById("background-cancel-btn");
+const backgroundForm = document.querySelector(".media-upload-form");
+
+if (backgroundInput && backgroundCanvas && backgroundPanel && backgroundZoom && backgroundForm) {
+    const backgroundContext = backgroundCanvas.getContext("2d");
+    const backgroundState = {
+        image: null,
+        baseScale: 1,
+        zoom: 1,
+        offsetX: 0,
+        offsetY: 0,
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+    };
+
+    function drawBackgroundCrop() {
+        if (!backgroundState.image) {
+            return;
+        }
+
+        const canvasWidth = backgroundCanvas.width;
+        const canvasHeight = backgroundCanvas.height;
+        const scale = backgroundState.baseScale * backgroundState.zoom;
+        const width = backgroundState.image.width * scale;
+        const height = backgroundState.image.height * scale;
+        const x = (canvasWidth - width) / 2 + backgroundState.offsetX;
+        const y = (canvasHeight - height) / 2 + backgroundState.offsetY;
+
+        backgroundContext.clearRect(0, 0, canvasWidth, canvasHeight);
+        backgroundContext.fillStyle = "#f8ffff";
+        backgroundContext.fillRect(0, 0, canvasWidth, canvasHeight);
+        backgroundContext.drawImage(backgroundState.image, x, y, width, height);
+
+        backgroundContext.strokeStyle = "rgba(0, 183, 194, 0.95)";
+        backgroundContext.lineWidth = 5;
+        backgroundContext.strokeRect(3, 3, canvasWidth - 6, canvasHeight - 6);
+
+        croppedBackgroundData.value = backgroundCanvas.toDataURL("image/png");
+    }
+
+    function backgroundPointerPosition(event) {
+        const point = event.touches ? event.touches[0] : event;
+        return {
+            x: point.clientX,
+            y: point.clientY,
+        };
+    }
+
+    backgroundInput.addEventListener("change", function () {
+        const file = backgroundInput.files && backgroundInput.files[0];
+
+        if (!file) {
+            return;
+        }
+
+        const reader = new FileReader();
+
+        reader.onload = function () {
+            const image = new Image();
+
+            image.onload = function () {
+                backgroundState.image = image;
+                backgroundState.baseScale = Math.max(
+                    backgroundCanvas.width / image.width,
+                    backgroundCanvas.height / image.height
+                );
+                backgroundState.zoom = 1;
+                backgroundState.offsetX = 0;
+                backgroundState.offsetY = 0;
+                backgroundZoom.value = "1";
+                backgroundPanel.style.display = "block";
+                drawBackgroundCrop();
+            };
+
+            image.src = reader.result;
+        };
+
+        reader.readAsDataURL(file);
+    });
+
+    backgroundZoom.addEventListener("input", function () {
+        backgroundState.zoom = Number(backgroundZoom.value);
+        drawBackgroundCrop();
+    });
+
+    backgroundCanvas.addEventListener("mousedown", function (event) {
+        const point = backgroundPointerPosition(event);
+        backgroundState.dragging = true;
+        backgroundState.lastX = point.x;
+        backgroundState.lastY = point.y;
+    });
+
+    backgroundCanvas.addEventListener("touchstart", function (event) {
+        const point = backgroundPointerPosition(event);
+        backgroundState.dragging = true;
+        backgroundState.lastX = point.x;
+        backgroundState.lastY = point.y;
+        event.preventDefault();
+    }, { passive: false });
+
+    window.addEventListener("mousemove", function (event) {
+        if (!backgroundState.dragging) {
+            return;
+        }
+
+        const point = backgroundPointerPosition(event);
+        backgroundState.offsetX += point.x - backgroundState.lastX;
+        backgroundState.offsetY += point.y - backgroundState.lastY;
+        backgroundState.lastX = point.x;
+        backgroundState.lastY = point.y;
+        drawBackgroundCrop();
+    });
+
+    window.addEventListener("touchmove", function (event) {
+        if (!backgroundState.dragging) {
+            return;
+        }
+
+        const point = backgroundPointerPosition(event);
+        backgroundState.offsetX += point.x - backgroundState.lastX;
+        backgroundState.offsetY += point.y - backgroundState.lastY;
+        backgroundState.lastX = point.x;
+        backgroundState.lastY = point.y;
+        drawBackgroundCrop();
+        event.preventDefault();
+    }, { passive: false });
+
+    window.addEventListener("mouseup", function () {
+        backgroundState.dragging = false;
+    });
+
+    window.addEventListener("touchend", function () {
+        backgroundState.dragging = false;
+    });
+
+    backgroundForm.addEventListener("submit", function () {
+        drawBackgroundCrop();
+    });
+
+    if (backgroundCancelBtn) {
+        backgroundCancelBtn.addEventListener("click", function () {
+            backgroundInput.value = "";
+            croppedBackgroundData.value = "";
+            backgroundPanel.style.display = "none";
+        });
+    }
+}
+</script>
+
+<script src="{{ url_for('static', filename='site.js') }}"></script>
+</body>
+</html>

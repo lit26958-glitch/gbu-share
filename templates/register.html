@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>注册 - CampusShare</title>
+
+    {% include "partials/theme_bootstrap.html" %}
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="auth-page">
+    <div class="auth-card">
+        <h1>注册</h1>
+        <p>创建账号后就可以发布校园主题和参与讨论。</p>
+
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="flash-message">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <form method="POST">
+            {{ csrf_field() }}
+            <label for="student_no">学号</label>
+            <input id="student_no"
+                   type="text"
+                   name="student_no"
+                   inputmode="numeric"
+                   autocomplete="username"
+                   placeholder="25100001 - 25100090"
+                   required>
+
+            {# 邀请码字段：默认折叠，JS 检测到 81-90 段时展开；无 JS 时仍可手动填 #}
+            <div id="invite-code-block"
+                 class="invite-code-block"
+                 hidden>
+                <label for="invite_code">
+                    管理员邀请码
+                    <span id="invite-code-role-hint" class="invite-code-hint"></span>
+                </label>
+                <input id="invite_code"
+                       type="text"
+                       name="invite_code"
+                       autocomplete="off"
+                       placeholder="请粘贴现任站点管理员生成的邀请码">
+                <p class="invite-code-note">
+                    25100081-090 段学号必须凭邀请码注册。
+                    没有邀请码请联系站点管理员（在 /admin 页面生成）。
+                </p>
+            </div>
+
+            <label for="nickname">昵称</label>
+            <input id="nickname"
+                   type="text"
+                   name="nickname"
+                   maxlength="30"
+                   autocomplete="nickname"
+                   required>
+
+            <label for="password">密码</label>
+            <input id="password"
+                   type="password"
+                   name="password"
+                   minlength="6"
+                   autocomplete="new-password"
+                   required>
+
+            <button type="submit">注册</button>
+        </form>
+
+        <script>
+            (function () {
+                var snoInput = document.getElementById("student_no");
+                var block = document.getElementById("invite-code-block");
+                var hint = document.getElementById("invite-code-role-hint");
+                var invite = document.getElementById("invite_code");
+                if (!snoInput || !block || !hint || !invite) return;
+
+                function update() {
+                    var raw = (snoInput.value || "").trim();
+                    var n = parseInt(raw, 10);
+                    var isSiteAdmin = (n >= 25100081 && n <= 25100085);
+                    var isTreeHole = (n >= 25100086 && n <= 25100090);
+                    if (isSiteAdmin || isTreeHole) {
+                        block.hidden = false;
+                        invite.required = true;
+                        hint.textContent = isSiteAdmin
+                            ? "（该学号将注册为站点管理员）"
+                            : "（该学号将注册为树洞管理员）";
+                    } else {
+                        block.hidden = true;
+                        invite.required = false;
+                        hint.textContent = "";
+                    }
+                }
+
+                snoInput.addEventListener("input", update);
+                update();  // 表单回显（注册失败重新渲染时）也要应用
+            })();
+        </script>
+
+        <p>
+            已经有账号？
+            <a href="{{ url_for('auth.login') }}">去登录</a>
+        </p>
+
+        <p>
+            <a href="{{ url_for('core.index') }}">返回首页</a>
+        </p>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='site.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>{{ title }}</title>
+
+    {% include "partials/theme_bootstrap.html" %}
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="forum-layout">
+
+    <aside class="left-panel">
+
+        <div class="user-card">
+
+            <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
+                 class="big-avatar">
+
+            {% if session.get('user_id') %}
+
+                <h3>{{ session.get('nickname') }}</h3>
+
+                <a href="/user/{{ session.get('user_id') }}"
+                   class="small-btn">
+                    我的主页
+                </a>
+
+                {% include "_notification_link.html" %}
+
+                <form method="POST"
+                      action="/logout"
+                      class="inline-action-form">
+                    {{ csrf_field() }}
+                    <button type="submit"
+                            class="small-btn">
+                        退出登录
+                    </button>
+                </form>
+
+            {% else %}
+
+                <h3>欢迎光临</h3>
+                <a href="/login" class="small-btn">登录</a>
+
+            {% endif %}
+
+        </div>
+
+        {% include "partials/sidebar_home_link.html" %}
+
+        <nav class="side-nav">
+            <a href="/" class="topic-nav-link topic-all"><span class="topic-icon">💬</span>全部主题</a>
+            <div class="side-nav-heading"><span class="topic-icon">▦</span>标签</div>
+            <a href="/announcements" class="topic-nav-link topic-announcement"><span class="topic-icon">📢</span>站内公告</a>
+            <a href="/tree-hole" class="topic-nav-link topic-anon">
+                <span class="topic-icon">🌳</span>
+                匿名树洞
+            </a>
+            {% for item in sidebar_nav_items %}
+                <a href="{{ url_for('core.tag', tag_name=item.label) }}"
+                   class="topic-nav-link topic-{{ item.key }}"><span class="topic-icon">{{ item.icon }}</span>{{ item.label }}</a>
+            {% endfor %}
+        </nav>
+
+    </aside>
+
+
+    <main class="forum-main">
+
+        {% include "partials/back_link.html" %}
+
+        <h1>{{ title }}</h1>
+
+        {% if users %}
+
+            {% for item in users %}
+
+                <div class="forum-post"
+                     onclick="location.href='/user/{{ item.id }}'">
+
+                    <img src="{{ avatar_url(item.avatar, item.username, item.id) }}"
+                         class="post-avatar">
+
+                    <div class="post-center">
+
+                        <div class="forum-title">
+                            {{ item.username }}
+                        </div>
+
+                        <div class="forum-meta">
+                            {{ item.signature or '这个人很懒，什么都没写~' }}
+                        </div>
+
+                    </div>
+
+                </div>
+
+            {% endfor %}
+
+        {% else %}
+
+            <div class="empty-box">
+                暂无数据。
+            </div>
+
+        {% endif %}
+
+    </main>
+
+</div>
+
+<script src="{{ url_for('static', filename='site.js') }}"></script>
+</body>
+</html>

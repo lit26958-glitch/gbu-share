@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>管理员通知中心</title>
+    {% include "partials/theme_bootstrap.html" %}
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="forum-layout">
+
+    <aside class="left-panel">
+        <div class="user-card">
+            <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
+                 class="big-avatar">
+            <h3>{{ session.get('nickname') }}</h3>
+            <p>举报处理与管理员协作</p>
+
+            <a href="/admin" class="small-btn">管理后台</a>
+            {% include "_notification_link.html" %}
+
+            <form method="POST"
+                  action="/logout"
+                  class="inline-action-form">
+                {{ csrf_field() }}
+                <button type="submit"
+                        class="small-btn">
+                    退出登录
+                </button>
+            </form>
+        </div>
+
+        {% include "partials/sidebar_home_link.html" %}
+
+        <nav class="side-nav">
+            <a href="/" class="topic-nav-link topic-all"><span class="topic-icon">💬</span>全部主题</a>
+            <div class="side-nav-heading"><span class="topic-icon">▦</span>标签</div>
+            <a href="/announcements" class="topic-nav-link topic-announcement"><span class="topic-icon">📢</span>站内公告</a>
+            <a href="/tree-hole" class="topic-nav-link topic-anon">
+                <span class="topic-icon">🌳</span>
+                匿名树洞
+            </a>
+            {% for item in sidebar_nav_items %}
+                <a href="{{ url_for('core.tag', tag_name=item.label) }}"
+                   class="topic-nav-link topic-{{ item.key }}"><span class="topic-icon">{{ item.icon }}</span>{{ item.label }}</a>
+            {% endfor %}
+        </nav>
+    </aside>
+
+    <main class="forum-main">
+
+        {% include "partials/back_link.html" %}
+
+        <div class="page-header-row">
+            <div>
+                <h1>管理员通知中心</h1>
+                <p class="page-subtitle">集中处理举报，并记录每一次管理员操作。</p>
+            </div>
+        </div>
+
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="flash-message">
+                        {{ message | safe }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% if pending_count %}
+            <section class="admin-alert-banner">
+                <strong>有新的举报待处理</strong>
+                <span>当前还有 {{ pending_count }} 条待处理举报，{{ in_review_count }} 条正在处理中。</span>
+            </section>
+        {% endif %}
+
+        {% if reports %}
+            <section class="admin-report-list">
+                {% for report in reports %}
+                    <article class="admin-report-card status-{{ report.status }}">
+                        <div class="admin-report-main">
+                            <div class="admin-report-title-row">
+                                <span class="report-status-badge">{{ report.status_label }}</span>
+                                <strong>{{ report.target_label }} #{{ report.target_id }} · {{ report.target_title }}</strong>
+                            </div>
+
+                            <p class="admin-report-reason">{{ report.reason }}</p>
+
+                            <div class="admin-report-meta">
+                                <span>举报人：{{ report.reporter_name }}</span>
+                                <span>被举报人：{{ report.target_owner_name or "原作者未知" }}</span>
+                                <span>提交时间：{{ report.created_at }}</span>
+                                {% if report.handler_admin_id %}
+                                    <span>处理管理员：{{ report.handler_admin_name }}</span>
+                                {% endif %}
+                                {% if report.handled_at %}
+                                    <span>处理时间：{{ report.handled_at }}</span>
+                                {% endif %}
+                            </div>
+
+                            {% if report.admin_note %}
+                                <p class="admin-report-note">处理说明：{{ report.admin_note }}</p>
+                            {% endif %}
+                        </div>
+
+                        <div class="admin-report-actions">
+                            {% if report.post_id and report.status != "deleted" %}
+                                <a href="/post/{{ report.post_id }}"
+                                   class="nav-link-btn">查看内容</a>
+                            {% endif %}
+
+                            {% if report.status == "pending" %}
+                                <form method="POST"
+                                      action="/admin/report/{{ report.id }}/claim"
+                                      class="inline-action-form">
+                                    {{ csrf_field() }}
+                                    <button type="submit"
+                                            class="pin-action-btn">
+                                        开始处理
+                                    </button>
+                                </form>
+                            {% endif %}
+
+                            {% if report.can_handle and (report.status == "pending" or report.handler_admin_id == session.get('user_id')) %}
+                                <form method="POST"
+                                      action="/admin/report/{{ report.id }}/resolve"
+                                      class="admin-report-resolve-form">
+                                    {{ csrf_field() }}
+                                    <input type="text"
+                                           name="admin_note"
+                                           maxlength="300"
+                                           placeholder="处理说明，可选">
+                                    <div class="admin-report-button-row">
+                                        <button type="submit"
+                                                name="action"
+                                                value="delete"
+                                                class="delete-btn"
+                                                onclick="return confirm('确定删除被举报内容吗？');">
+                                            {% if report.target_type == "post" %}删除帖子{% else %}删除评论{% endif %}
+                                        </button>
+                                        <button type="submit"
+                                                name="action"
+                                                value="reject"
+                                                class="pin-action-btn">
+                                            驳回举报
+                                        </button>
+                                    </div>
+                                </form>
+                            {% elif report.status == "in_review" %}
+                                <div class="admin-report-locked">
+                                    正在由 {{ report.handler_admin_name }} 处理
+                                </div>
+                            {% endif %}
+                        </div>
+                    </article>
+                {% endfor %}
+            </section>
+        {% else %}
+            <div class="empty-box">
+                暂时没有举报通知。
+            </div>
+        {% endif %}
+
+    </main>
+
+</div>
+
+<script src="{{ url_for('static', filename='site.js') }}"></script>
+</body>
+</html>

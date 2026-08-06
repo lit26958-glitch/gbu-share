@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>{{ post.title }}</title>
+
+    {% include "partials/theme_bootstrap.html" %}
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="forum-layout">
+
+    <!-- ================= 左侧栏 ================= -->
+    <aside class="left-panel">
+
+        <div class="user-card">
+
+            <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
+                 class="big-avatar">
+
+            {% if session.get('user_id') %}
+
+                <h3>{{ session.get('nickname') }}</h3>
+                <p>正在浏览帖子详情。</p>
+
+                <a href="/user/{{ session.get('user_id') }}"
+                   class="small-btn">
+                    我的主页
+                </a>
+
+                {% include "_notification_link.html" %}
+
+                <form method="POST"
+                      action="/logout"
+                      class="inline-action-form">
+                    {{ csrf_field() }}
+                    <button type="submit"
+                            class="small-btn">
+                        退出登录
+                    </button>
+                </form>
+
+            {% else %}
+
+                <h3>欢迎光临</h3>
+                <p>登录后可以点赞和评论。</p>
+
+                <a href="/login"
+                   class="small-btn">
+                    登录
+                </a>
+
+            {% endif %}
+
+        </div>
+
+        {% include "partials/sidebar_home_link.html" %}
+
+        <a href="/new" class="publish-btn">发布帖子</a>
+
+        <nav class="side-nav">
+            <a href="/" class="topic-nav-link topic-all"><span class="topic-icon">💬</span>全部主题</a>
+            <div class="side-nav-heading"><span class="topic-icon">▦</span>标签</div>
+            <a href="/announcements" class="topic-nav-link topic-announcement"><span class="topic-icon">📢</span>站内公告</a>
+            <a href="/tree-hole" class="topic-nav-link topic-anon">
+                <span class="topic-icon">🌳</span>
+                匿名树洞
+            </a>
+            {% for item in sidebar_nav_items %}
+                <a href="{{ url_for('core.tag', tag_name=item.label) }}"
+                   class="topic-nav-link topic-{{ item.key }}"><span class="topic-icon">{{ item.icon }}</span>{{ item.label }}</a>
+            {% endfor %}
+        </nav>
+
+    </aside>
+
+
+    <!-- ================= 主体内容 ================= -->
+    <main class="forum-main">
+
+        {% include "partials/back_link.html" %}
+
+        <!-- flash 提示 -->
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="flash-message">
+                        {{ message | safe }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+
+        <!-- ================= 帖子详情卡片 ================= -->
+        <article class="detail-card">
+
+            <div class="detail-tag-row">
+                {% for badge in post.tag_badges %}
+                    <span class="tag topic-chip topic-{{ badge.key }}">
+                        {{ badge.icon }} {{ badge.label }}
+                    </span>
+                {% endfor %}
+            </div>
+
+            <h1 class="detail-title">
+                {{ post.title }}
+            </h1>
+
+            <div class="detail-smart-strip">
+                <button type="button"
+                        class="ai-inline-trigger ai-summary-btn"
+                        data-ai-prompt="请总结这篇帖子，包括主要内容、评论观点、可继续讨论的问题，并给出参考来源。">
+                    AI 总结本帖
+                </button>
+                <button type="button"
+                        class="ai-inline-trigger ai-summary-btn secondary"
+                        data-ai-prompt="请根据这篇帖子内容，推荐我可以继续追问作者的 3 个问题。">
+                    AI 推荐追问
+                </button>
+            </div>
+
+            <!-- 作者信息 -->
+            <div class="detail-author">
+
+                {# 树洞贴的作者是真实的「🌳 树洞君」系统账号，user_id 始终有效。
+                   投稿人本人 / 管理员看的时候，下方副标题会额外提示「你是这条投稿的投稿人」。 #}
+                <a href="/user/{{ post.user_id }}">
+                    <img src="{{ avatar_url(post.avatar, post.username, post.user_id) }}"
+                         class="post-avatar">
+                </a>
+
+                <div>
+                    <a href="/user/{{ post.user_id }}"
+                       class="author-name">
+                        {{ post.username }}
+                    </a>
+
+                    <div class="forum-meta">
+                        {% if post.is_anonymous %}
+                            🌳 匿名树洞 ·
+                        {% endif %}
+                        发布于 {{ post.created_at }}
+                        {% if post.edited_at %}
+                            · <span class="post-edited-mark">最后编辑 {{ post.edited_at | relative_time }}</span>
+                        {% endif %}
+                        {% if viewer_is_submitter %}
+                            · <span class="submitter-self-hint">🌟 这是你的投稿</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+            </div>
+
+
+            <!-- 正文：中端已经 render_markdown，所以这里必须 safe -->
+            <div class="detail-content">
+                {{ post.content | safe }}
+            </div>
+
+
+            <!-- 帖子图片 -->
+            {% if post.images %}
+
+                <div class="post-images">
+
+                    {% for image in post.images %}
+
+                        <img src="{{ url_for('static', filename=image) }}"
+                             class="post-image">
+
+                    {% endfor %}
+
+                </div>
+
+            {% endif %}
+
+
+            {% if post.attachment %}
+                <section class="attachment-box {% if post.attachment.expired %}expired{% endif %}">
+                    <div class="attachment-main">
+                        <span class="attachment-icon">📦</span>
+                        <div>
+                            <h2>{{ post.attachment.filename }}</h2>
+                            <p>
+                                {{ post.attachment.size_label }}
+                                · 有效至 {{ post.attachment.expires_at }}
+                            </p>
+                        </div>
+                    </div>
+
+                    {% if post.attachment.expired %}
+                        <span class="attachment-expired">已过期</span>
+                    {% else %}
+                        <a href="/post/{{ post.id }}/attachment"
+                           class="action-btn attachment-download">
+                            下载文件
+                        </a>
+                    {% endif %}
+                </section>
+            {% endif %}
+
+
+            {% if poll %}
+                <section class="poll-box">
+                    <div class="poll-header">
+                        <h2>{{ poll.question }}</h2>
+                        <span class="poll-meta">
+                            {{ poll.total_votes }} 人参与
+                        </span>
+                    </div>
+
+                    {% if session.get('user_id') and not poll.user_voted_option_id %}
+                        <form method="POST"
+                              action="/poll/{{ poll.id }}/vote"
+                              class="poll-vote-form">
+                            {{ csrf_field() }}
+
+                            {% for option in poll.options %}
+                                <label class="poll-choice">
+                                    <input type="radio"
+                                           name="option_id"
+                                           value="{{ option.id }}">
+                                    <span>{{ option.text }}</span>
+                                </label>
+                            {% endfor %}
+
+                            <button type="submit" class="action-btn">
+                                提交投票
+                            </button>
+                        </form>
+                    {% elif session.get('user_id') %}
+                        <div class="poll-results">
+                            {% for option in poll.options %}
+                                <div class="poll-result-option {% if poll.user_voted_option_id == option.id %}selected{% endif %}">
+                                    <div class="poll-result-top">
+                                        <span>{{ option.text }}</span>
+                                        <strong>{{ option.vote_count }} 票 · {{ option.percent }}%</strong>
+                                    </div>
+                                    <div class="poll-bar">
+                                        <div class="poll-bar-fill"
+                                             style="width: {{ option.percent }}%;"></div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="poll-login-tip">
+                            登录后可以参与投票。
+                            <a href="/login">去登录</a>
+                        </div>
+                    {% endif %}
+                </section>
+            {% endif %}
+
+
+            <!-- 操作区 -->
+            <div class="detail-actions">
+
+                <form method="POST"
+                      action="/like/post/{{ post.id }}"
+                      class="inline-action-form">
+                    {{ csrf_field() }}
+                    <button type="submit"
+                            class="action-btn {% if post.is_liked %}liked-btn{% endif %}">
+                        {% if post.is_liked %}
+                            👍 已赞 {{ post.like_count }}
+                        {% else %}
+                            👍 点赞 {{ post.like_count }}
+                        {% endif %}
+                    </button>
+                </form>
+
+                <span class="comment-num">
+                    💬 评论 {{ post.comment_count }}
+                </span>
+
+                <span class="view-num">
+                    👀 浏览 {{ post.view_count }}
+                </span>
+
+                <!-- 作者本人或管理员可以删除 -->
+                {% if session.get('user_id') %}
+                    <details class="report-box">
+                        <summary>举报</summary>
+                        <form method="POST"
+                              action="/report/post/{{ post.id }}">
+                            {{ csrf_field() }}
+                            <input type="hidden"
+                                   name="post_id"
+                                   value="{{ post.id }}">
+                            <input type="text"
+                                   name="reason"
+                                   maxlength="300"
+                                   placeholder="请简要说明举报原因">
+                            <button type="submit"
+                                    class="ghost-btn">
+                                提交
+                            </button>
+                        </form>
+                    </details>
+                {% endif %}
+
+                {# 编辑：仅作者本人 + 非匿名贴。管理员无权编辑别人的帖子（只能删）。 #}
+                {% if session.get('user_id') == post.user_id and not post.is_anonymous %}
+                    <a href="{{ url_for('posts.edit', post_id=post.id) }}"
+                       class="action-btn edit-post-btn">
+                        ✎ 编辑帖子
+                    </a>
+                {% endif %}
+
+                {% if current_user_admin or session.get('user_id') == post.user_id %}
+
+                    <form method="POST"
+                          action="/post/{{ post.id }}/delete"
+                          onsubmit="return confirm('确定删除这篇帖子吗？');">
+                        {{ csrf_field() }}
+
+                        <button type="submit"
+                                class="delete-btn">
+                            删除帖子
+                        </button>
+
+                    </form>
+
+                {% endif %}
+
+            </div>
+
+            {% if current_user_admin and post.tags %}
+                <section class="pin-control-box">
+                    <h3>专题置顶</h3>
+                    {% for tag in post.tags %}
+                        <form method="POST"
+                              action="/post/{{ post.id }}/topic-pin"
+                              class="inline-action-form">
+                            {{ csrf_field() }}
+                            <input type="hidden"
+                                   name="tag"
+                                   value="{{ tag }}">
+                            <input type="hidden"
+                                   name="pinned"
+                                   value="{% if tag in post.topic_pinned_tags %}0{% else %}1{% endif %}">
+                            <button type="submit"
+                                    class="pin-action-btn {% if tag in post.topic_pinned_tags %}is-pinned{% endif %}">
+                                {% if tag in post.topic_pinned_tags %}
+                                    取消 {{ tag }} 置顶
+                                {% else %}
+                                    置顶到 {{ tag }}
+                                {% endif %}
+                            </button>
+                        </form>
+                    {% endfor %}
+                </section>
+            {% endif %}
+
+        </article>
+
+
+        <!-- ================= 评论区 ================= -->
+        {# 把 @ 候选名单透给 site.js 的 mention picker 使用；树洞贴时为空数组（前端会自动隐藏所有 @ 提示）。
+
+           关键：属性外层必须用单引号包，因为 tojson 输出 JSON 里含双引号且
+           Jinja2 会把它标成 safe（| e 是 no-op）。
+           如果外层用双引号，浏览器读 data-mention-candidates 会在 JSON 第一个
+           双引号处截断，JS 拿到的 dataset 只有 "[{"，候选列表永远空，
+           @ 下拉和私聊勾选都失效。 #}
+        <section class="comment-section"
+                 data-mention-candidates='{{ mention_candidates | tojson | e }}'>
+
+            <h2>评论区</h2>
+
+            <!-- 一级评论表单 -->
+            <form method="POST"
+                  action="/comment/{{ post.id }}"
+                  class="comment-form image-preview-form mention-aware-form"
+                  enctype="multipart/form-data">
+                {{ csrf_field() }}
+
+                <input type="hidden"
+                       name="parent_id"
+                       value="">
+
+                <textarea name="content"
+                          maxlength="500"
+                          placeholder="写下你的评论，最多 500 字...{% if not post.is_anonymous and mention_candidates %}（输入 @ 可 @ 帖子参与者）{% endif %}"></textarea>
+
+                <label class="inline-file-picker">
+                    添加图片
+                    <input type="file"
+                           name="images"
+                           accept="image/*"
+                           multiple>
+                </label>
+
+                <div class="upload-preview"></div>
+
+                {% if viewer_is_submitter %}
+                    <label class="as-submitter-toggle">
+                        <input type="checkbox" name="as_submitter" value="1">
+                        🌟 以「投稿人」身份发表本评论（你的昵称不会出现）
+                    </label>
+                {% endif %}
+
+                {# 私聊勾选：仅非匿名贴；勾上后必须至少 @ 一个有效用户，否则后端会拒绝。
+                   实际启用与否由 site.js 监听 @ 输入态来切换 disabled。 #}
+                {% if not post.is_anonymous and mention_candidates %}
+                    <label class="mention-private-toggle"
+                           data-hidden-when-empty="1">
+                        <input type="checkbox"
+                               name="private_to_mentions"
+                               value="1"
+                               disabled>
+                        🔒 仅 @ 的人可见
+                        <span class="mention-private-hint">
+                            （勾选后只有被 @ 的人、你本人和站点管理员能看到此条评论）
+                        </span>
+                    </label>
+                {% endif %}
+
+                <button type="submit">
+                    发布评论
+                </button>
+
+            </form>
+
+
+            {% macro render_comment_node(comment, depth=0) %}
+                <div class="{% if depth == 0 %}comment-item{% else %}reply-item{% endif %}{% if comment.private_to_mentions %} private-comment{% endif %}"
+                     id="comment-{{ comment.id }}">
+
+                    {% if comment.private_to_mentions %}
+                        {% if comment.viewed_as_admin %}
+                            <div class="private-admin-banner" role="note">
+                                🔒 你以站点管理员身份审阅了这条私聊评论；楼主和其他人看不到。
+                            </div>
+                        {% else %}
+                            <div class="private-note-banner" role="note">
+                                🔒 仅
+                                {% for m in comment.mentions %}<a href="/user/{{ m.id }}" class="mention">@{{ m.username }}</a>{% if not loop.last %}、{% endif %}{% endfor %}
+                                和评论作者可见
+                            </div>
+                        {% endif %}
+                    {% endif %}
+
+                    <div class="comment-header">
+
+                        {# 匿名贴里评论的 user_id 已经被 mask 成 None，头像和昵称都不可点；
+                           本人/管理员视图下 _show_real_identity 为 true，保留真实链接。 #}
+                        {% if comment.user_id %}
+                            <a href="/user/{{ comment.user_id }}">
+                                <img src="{{ avatar_url(comment.avatar, comment.username, comment.user_id) }}"
+                                     class="comment-avatar">
+                            </a>
+
+                            <div>
+                                <a href="/user/{{ comment.user_id }}"
+                                   class="comment-user">
+                                    {{ comment.username }}
+                                </a>
+                                <div class="comment-time">{{ comment.created_at }}</div>
+                            </div>
+                        {% else %}
+                            <img src="{{ avatar_url('', comment.username, 'anon-' ~ comment.id) }}"
+                                 class="comment-avatar"
+                                 alt="">
+                            <div>
+                                <span class="comment-user {% if comment._is_op %}is-op{% endif %}">
+                                    {{ comment.username }}
+                                </span>
+                                <div class="comment-time">{{ comment.created_at }}</div>
+                            </div>
+                        {% endif %}
+
+                    </div>
+
+
+                    <div class="comment-content">
+                        {% if depth > 0 and comment.reply_to_username %}
+                            <span class="reply-target">回复 {{ comment.reply_to_username }}：</span>
+                        {% endif %}
+                        {{ comment.content | safe }}
+                    </div>
+
+                    {% if comment.images %}
+                        <div class="comment-images">
+                            {% for image in comment.images %}
+                                <img src="{{ url_for('static', filename=image) }}"
+                                     class="comment-image"
+                                     alt="{% if depth == 0 %}评论图片{% else %}回复图片{% endif %}">
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+
+
+                    <form method="POST"
+                          action="/like/comment/{{ comment.id }}/{{ post.id }}"
+                          class="inline-action-form">
+                        {{ csrf_field() }}
+                        <button type="submit"
+                                class="comment-like {% if comment.is_liked %}liked-btn{% endif %}">
+                            {% if comment.is_liked %}
+                                👍 已赞 {{ comment.like_count }}
+                            {% else %}
+                                👍 点赞 {{ comment.like_count }}
+                            {% endif %}
+                        </button>
+                    </form>
+
+                    <button type="button"
+                            class="reply-toggle"
+                            onclick="toggleReply('reply-{{ comment.id }}')">
+                        回复
+                    </button>
+
+
+                    {% if comment.can_delete %}
+                        <form method="POST"
+                              action="/comment/{{ comment.id }}/delete"
+                              class="inline-delete-form"
+                              onsubmit="return confirm('确定删除这条评论及其所有回复吗？');">
+                            {{ csrf_field() }}
+                            <button type="submit"
+                                    class="delete-btn comment-delete-btn">
+                                删除
+                            </button>
+                        </form>
+                    {% endif %}
+
+                    {% if session.get('user_id') %}
+                        <details class="comment-report-box">
+                            <summary>举报</summary>
+                            <form method="POST"
+                                  action="/report/comment/{{ comment.id }}">
+                                {{ csrf_field() }}
+                                <input type="hidden"
+                                       name="post_id"
+                                       value="{{ post.id }}">
+                                <input type="text"
+                                       name="reason"
+                                       maxlength="300"
+                                       placeholder="举报原因">
+                                <button type="submit"
+                                        class="ghost-btn">
+                                    提交
+                                </button>
+                            </form>
+                        </details>
+                    {% endif %}
+
+                    <form method="POST"
+                          action="/comment/{{ post.id }}"
+                          class="reply-form image-preview-form mention-aware-form"
+                          enctype="multipart/form-data"
+                          id="reply-{{ comment.id }}"
+                          style="display: none;">
+                        {{ csrf_field() }}
+
+                        <input type="hidden"
+                               name="parent_id"
+                               value="{{ comment.id }}">
+
+                        <textarea name="content"
+                                  maxlength="500"
+                                  placeholder="回复 {{ comment.username }}，最多 500 字...{% if not post.is_anonymous and mention_candidates %}（输入 @ 可 @ 帖子参与者）{% endif %}"></textarea>
+
+                        <label class="inline-file-picker">
+                            添加图片
+                            <input type="file"
+                                   name="images"
+                                   accept="image/*"
+                                   multiple>
+                        </label>
+
+                        <div class="upload-preview"></div>
+
+                        {% if viewer_is_submitter %}
+                            <label class="as-submitter-toggle">
+                                <input type="checkbox" name="as_submitter" value="1">
+                                🌟 以「投稿人」身份回复
+                            </label>
+                        {% endif %}
+
+                        {# 子评论：私聊勾选不继承父评论；想私聊必须重新勾。
+                           即使父评论是公开的，子评论也可以勾私聊（语义独立）。 #}
+                        {% if not post.is_anonymous and mention_candidates %}
+                            <label class="mention-private-toggle"
+                                   data-hidden-when-empty="1">
+                                <input type="checkbox"
+                                       name="private_to_mentions"
+                                       value="1"
+                                       disabled>
+                                🔒 仅 @ 的人可见
+                                <span class="mention-private-hint">
+                                    （子评论不继承父评论可见性，需重新勾选）
+                                </span>
+                            </label>
+                        {% endif %}
+
+                        <button type="submit">
+                            发送回复
+                        </button>
+
+                    </form>
+
+
+                    {% if comment.children %}
+                        <div class="reply-list">
+                            {% for child in comment.children %}
+                                {{ render_comment_node(child, depth + 1) }}
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+
+                </div>
+            {% endmacro %}
+
+
+            <!-- 评论列表 -->
+            {% if comments %}
+
+                {% for comment in comments %}
+                    {{ render_comment_node(comment) }}
+                {% endfor %}
+
+            {% else %}
+
+                <div class="empty-box">
+                    还没有评论，快来抢沙发！
+                </div>
+
+            {% endif %}
+
+        </section>
+
+    </main>
+
+</div>
+
+
+<script src="{{ url_for('static', filename='site.js') }}"></script>
+
+</body>
+</html>

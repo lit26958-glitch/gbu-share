@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登录 - CampusShare</title>
+
+    {% include "partials/theme_bootstrap.html" %}
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="auth-page">
+    <div class="auth-card">
+        <h1>登录</h1>
+        <p>欢迎回来，登录后可以发帖、评论和点赞。</p>
+
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="flash-message">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <form method="POST">
+            {{ csrf_field() }}
+            {% if next_target %}
+            <input type="hidden" name="next" value="{{ next_target }}">
+            {% endif %}
+            <label for="student_no">学号</label>
+            <input id="student_no"
+                   type="text"
+                   name="student_no"
+                   inputmode="numeric"
+                   autocomplete="username"
+                   required>
+
+            <label for="password">密码</label>
+            <input id="password"
+                   type="password"
+                   name="password"
+                   autocomplete="current-password"
+                   required>
+
+            <button type="submit">登录</button>
+        </form>
+
+        <p>
+            还没有账号？
+            <a href="{{ url_for('auth.register', next=next_target) if next_target else url_for('auth.register') }}">去注册</a>
+        </p>
+
+        <p>
+            <a href="{{ url_for('core.index') }}">返回首页</a>
+        </p>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='site.js') }}"></script>
+</body>
+</html>

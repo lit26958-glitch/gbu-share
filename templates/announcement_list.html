@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>公告中心</title>
+
+    {% include "partials/theme_bootstrap.html" %}
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="forum-layout">
+
+    <aside class="left-panel">
+
+        <div class="user-card">
+
+            <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
+                 class="big-avatar">
+
+            {% if session.get('user_id') %}
+
+                <h3>{{ session.get('nickname') }}</h3>
+
+                <a href="/user/{{ session.get('user_id') }}"
+                   class="small-btn">
+                    我的主页
+                </a>
+
+                {% include "_notification_link.html" %}
+
+                <form method="POST"
+                      action="/logout"
+                      class="inline-action-form">
+                    {{ csrf_field() }}
+                    <button type="submit"
+                            class="small-btn">
+                        退出登录
+                    </button>
+                </form>
+
+            {% else %}
+
+                <h3>欢迎光临</h3>
+                <a href="/login" class="small-btn">登录</a>
+
+            {% endif %}
+
+        </div>
+
+        {% include "partials/sidebar_home_link.html" %}
+
+        <nav class="side-nav">
+            <a href="/" class="topic-nav-link topic-all"><span class="topic-icon">💬</span>全部主题</a>
+            <div class="side-nav-heading"><span class="topic-icon">▦</span>标签</div>
+            <a href="/announcements" class="topic-nav-link topic-announcement"><span class="topic-icon">📢</span>站内公告</a>
+            <a href="/tree-hole" class="topic-nav-link topic-anon">
+                <span class="topic-icon">🌳</span>
+                匿名树洞
+            </a>
+            {% for item in sidebar_nav_items %}
+                <a href="{{ url_for('core.tag', tag_name=item.label) }}"
+                   class="topic-nav-link topic-{{ item.key }}"><span class="topic-icon">{{ item.icon }}</span>{{ item.label }}</a>
+            {% endfor %}
+        </nav>
+
+    </aside>
+
+
+    <main class="forum-main">
+
+        {% include "partials/back_link.html" %}
+
+        <div class="page-header-row">
+
+            <h1>公告中心</h1>
+
+            {% if current_user_admin %}
+                <a href="/admin"
+                   class="nav-link-btn">
+                    管理后台
+                </a>
+
+                <a href="/announcement/new"
+                   class="action-btn">
+                    发布公告
+                </a>
+
+            {% endif %}
+
+        </div>
+
+
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="flash-message">
+                        {{ message | safe }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+
+        {% if announcements %}
+
+            {% for item in announcements %}
+
+                <div class="announcement-card"
+                     onclick="location.href='/announcement/{{ item.id }}'">
+
+                    <h2>{{ item.title }}</h2>
+                    {% if item.is_pinned %}
+                        <span class="pin-badge">首页置顶</span>
+                    {% endif %}
+
+                    <div class="forum-meta">
+                        发布者：{{ item.username }}
+                        ｜ 发布时间：{{ item.created_at }}
+                    </div>
+
+                </div>
+
+            {% endfor %}
+
+        {% else %}
+
+            <div class="empty-box">
+                暂无公告。
+            </div>
+
+        {% endif %}
+
+    </main>
+
+</div>
+
+<script src="{{ url_for('static', filename='site.js') }}"></script>
+</body>
+</html>

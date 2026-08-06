@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>管理后台</title>
+
+    {% include "partials/theme_bootstrap.html" %}
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="forum-layout">
+
+    <aside class="left-panel">
+
+        <div class="user-card">
+            <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
+                 class="big-avatar">
+
+            <h3>{{ session.get('nickname') }}</h3>
+            <p>社区运营数据看板</p>
+
+            <a href="/user/{{ session.get('user_id') }}"
+               class="small-btn">
+                我的主页
+            </a>
+
+            {% include "_notification_link.html" %}
+
+            <form method="POST"
+                  action="/logout"
+                  class="inline-action-form">
+                {{ csrf_field() }}
+                <button type="submit"
+                        class="small-btn">
+                    退出登录
+                </button>
+            </form>
+        </div>
+
+        {% include "partials/sidebar_home_link.html" %}
+
+        <nav class="side-nav">
+            <a href="/" class="topic-nav-link topic-all"><span class="topic-icon">💬</span>全部主题</a>
+            <div class="side-nav-heading"><span class="topic-icon">▦</span>标签</div>
+            <a href="/announcements" class="topic-nav-link topic-announcement"><span class="topic-icon">📢</span>站内公告</a>
+            <a href="/tree-hole" class="topic-nav-link topic-anon">
+                <span class="topic-icon">🌳</span>
+                匿名树洞
+            </a>
+            {% for item in sidebar_nav_items %}
+                <a href="{{ url_for('core.tag', tag_name=item.label) }}"
+                   class="topic-nav-link topic-{{ item.key }}"><span class="topic-icon">{{ item.icon }}</span>{{ item.label }}</a>
+            {% endfor %}
+        </nav>
+
+    </aside>
+
+
+    <main class="forum-main">
+
+        {% include "partials/back_link.html" %}
+
+        <div class="page-header-row">
+            <h1>管理后台</h1>
+
+            <div class="admin-actions">
+                <a href="/admin/notifications" class="action-btn">管理通知</a>
+                <a href="/announcement/new" class="action-btn">发布公告</a>
+                <a href="/announcements" class="nav-link-btn">公告中心</a>
+            </div>
+        </div>
+
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="flash-message">
+                        {{ message | safe }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <section class="admin-stat-grid">
+            <div class="admin-stat-card">
+                <span>用户</span>
+                <strong>{{ stats.users }}</strong>
+            </div>
+            <div class="admin-stat-card">
+                <span>帖子</span>
+                <strong>{{ stats.posts }}</strong>
+            </div>
+            <div class="admin-stat-card">
+                <span>评论</span>
+                <strong>{{ stats.comments }}</strong>
+            </div>
+            <div class="admin-stat-card">
+                <span>公告</span>
+                <strong>{{ stats.announcements }}</strong>
+            </div>
+            <div class="admin-stat-card">
+                <span>点赞</span>
+                <strong>{{ stats.likes }}</strong>
+            </div>
+            <div class="admin-stat-card">
+                <span>文件分享</span>
+                <strong>{{ stats.files }}</strong>
+            </div>
+            <div class="admin-stat-card alert">
+                <span>待处理举报</span>
+                <strong>{{ stats.reports }}</strong>
+            </div>
+        </section>
+
+        <section class="admin-panel-grid">
+            <div class="admin-panel">
+                <h2>首页置顶公告</h2>
+
+                {% if pinned_announcements %}
+                    <div class="admin-list">
+                        {% for announcement in pinned_announcements %}
+                            <div class="admin-list-item admin-pin-item">
+                                <a href="/announcement/{{ announcement.id }}">
+                                    <strong>{{ announcement.title }}</strong>
+                                    <span>
+                                        发布：{{ announcement.username }} · {{ announcement.created_at }}
+                                        {% if announcement.pinned_by_name %}
+                                            ｜置顶：{{ announcement.pinned_by_name }}
+                                        {% endif %}
+                                    </span>
+                                </a>
+                                <form method="POST"
+                                      action="/announcement/{{ announcement.id }}/pin">
+                                    {{ csrf_field() }}
+                                    <input type="hidden"
+                                           name="pinned"
+                                           value="0">
+                                    <button type="submit"
+                                            class="pin-action-btn is-pinned">
+                                        取消置顶
+                                    </button>
+                                </form>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="empty-box">暂无首页置顶公告。</div>
+                {% endif %}
+            </div>
+
+            <div class="admin-panel">
+                <h2>管理员邀请码</h2>
+
+                <form method="POST"
+                      action="{{ url_for('admin.create_invite_code') }}"
+                      class="invite-code-form">
+                    {{ csrf_field() }}
+                    <label>
+                        <input type="radio" name="role" value="site_admin" checked>
+                        站点管理员（25100081-085）
+                    </label>
+                    <label>
+                        <input type="radio" name="role" value="tree_hole_admin">
+                        树洞管理员（25100086-090）
+                    </label>
+                    <button type="submit" class="action-btn">生成邀请码（24h 有效）</button>
+                </form>
+
+                {% if invite_codes %}
+                    <div class="admin-list">
+                        {% for c in invite_codes %}
+                            <div class="admin-list-item invite-code-item invite-code-{{ c.status }}">
+                                <strong class="invite-code-value">{{ c.code }}</strong>
+                                <span>
+                                    {{ c.role_label }} · 生成：{{ c.created_by_name }} · {{ c.created_at }}
+                                    ｜过期：{{ c.expires_at }}
+                                </span>
+                                {% if c.status == "used" %}
+                                    <p>已使用 · {{ c.used_by_name or "（未知用户）" }} · {{ c.used_at }}</p>
+                                {% elif c.status == "expired" %}
+                                    <p>已过期</p>
+                                {% else %}
+                                    <button type="button"
+                                            class="small-btn invite-code-copy"
+                                            data-code="{{ c.code }}">
+                                        复制
+                                    </button>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="empty-box">暂无邀请码。生成一个让新管理员注册吧。</div>
+                {% endif %}
+            </div>
+
+            <div class="admin-panel">
+                <h2>专题置顶</h2>
+
+                {% if topic_pins %}
+                    <div class="admin-list">
+                        {% for pin in topic_pins %}
+                            <div class="admin-list-item admin-pin-item">
+                                <a href="/post/{{ pin.post_id }}">
+                                    <strong>{{ pin.tag }} · {{ pin.title }}</strong>
+                                    <span>作者：{{ pin.username }} · 置顶：{{ pin.pinned_by_name }} · {{ pin.pinned_at }}</span>
+                                </a>
+                                <form method="POST"
+                                      action="/post/{{ pin.post_id }}/topic-pin">
+                                    {{ csrf_field() }}
+                                    <input type="hidden"
+                                           name="tag"
+                                           value="{{ pin.tag }}">
+                                    <input type="hidden"
+                                           name="pinned"
+                                           value="0">
+                                    <button type="submit"
+                                            class="pin-action-btn is-pinned">
+                                        取消置顶
+                                    </button>
+                                </form>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="empty-box">暂无专题置顶。</div>
+                {% endif %}
+            </div>
+
+            <div class="admin-panel">
+                <h2>最新帖子</h2>
+
+                {% if recent_posts %}
+                    <div class="admin-list">
+                        {% for post in recent_posts %}
+                            <a href="/post/{{ post.id }}" class="admin-list-item">
+                                <strong>{{ post.title }}</strong>
+                                <span>{{ post.username }} · {{ post.created_at }}</span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="empty-box">暂无帖子。</div>
+                {% endif %}
+            </div>
+
+            <div class="admin-panel">
+                <h2>最新评论</h2>
+
+                {% if recent_comments %}
+                    <div class="admin-list">
+                        {% for comment in recent_comments %}
+                            <a href="/post/{{ comment.post_id }}" class="admin-list-item">
+                                <strong>{{ comment.content or "图片评论" }}</strong>
+                                <span>{{ comment.username }} · {{ comment.created_at }}</span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="empty-box">暂无评论。</div>
+                {% endif %}
+            </div>
+
+            <div class="admin-panel">
+                <h2>最近举报</h2>
+
+                {% if recent_reports %}
+                    <div class="admin-list">
+                        {% for report in recent_reports %}
+                            {# 4 种状态对应 4 种颜色（CSS 类 report-status-* in style.css）#}
+                            {% set _status_label = {
+                                'pending':   '待处理',
+                                'in_review': '处理中',
+                                'rejected':  '已驳回',
+                                'deleted':   '已删除',
+                            }.get(report.status, report.status) %}
+                            <a href="/admin/notifications"
+                               class="admin-list-item">
+                                <strong>
+                                    {{ "帖子" if report.target_type == "post" else "评论" }}
+                                    #{{ report.target_id }}
+                                    <span class="report-status-tag report-status-{{ report.status }}">
+                                        {{ _status_label }}
+                                    </span>
+                                </strong>
+                                <span>{{ report.reporter_name }} · {{ report.created_at }}</span>
+                                <p>{{ report.reason }}</p>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="empty-box">暂无举报。</div>
+                {% endif %}
+            </div>
+        </section>
+
+    </main>
+
+</div>
+
+<script src="{{ url_for('static', filename='site.js') }}"></script>
+<script>
+    // 邀请码「复制」按钮：navigator.clipboard 不可用时回退到选择 + execCommand。
+    (function () {
+        document.querySelectorAll(".invite-code-copy").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                var code = btn.dataset.code || "";
+                var done = function () {
+                    var prev = btn.textContent;
+                    btn.textContent = "已复制";
+                    btn.disabled = true;
+                    setTimeout(function () {
+                        btn.textContent = prev;
+                        btn.disabled = false;
+                    }, 1500);
+                };
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(code).then(done, function () {
+                        window.prompt("请手动复制邀请码：", code);
+                    });
+                } else {
+                    window.prompt("请手动复制邀请码：", code);
+                }
+            });
+        });
+    })();
+</script>
+</body>
+</html>

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+
+    {% if editing %}
+        <title>编辑公告</title>
+    {% else %}
+        <title>发布公告</title>
+    {% endif %}
+
+    {% include "partials/theme_bootstrap.html" %}
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="forum-layout">
+
+    <aside class="left-panel">
+
+        <div class="user-card">
+
+            <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
+                 class="big-avatar">
+
+            <h3>{{ session.get('nickname') }}</h3>
+
+            <a href="/user/{{ session.get('user_id') }}"
+               class="small-btn">
+                我的主页
+            </a>
+
+            {% include "_notification_link.html" %}
+
+            <form method="POST"
+                  action="/logout"
+                  class="inline-action-form">
+                {{ csrf_field() }}
+                <button type="submit"
+                        class="small-btn">
+                    退出登录
+                </button>
+            </form>
+
+        </div>
+
+        {% include "partials/sidebar_home_link.html" %}
+
+        <nav class="side-nav">
+            <a href="/" class="topic-nav-link topic-all"><span class="topic-icon">💬</span>全部主题</a>
+            <div class="side-nav-heading"><span class="topic-icon">▦</span>标签</div>
+            <a href="/announcements" class="topic-nav-link topic-announcement"><span class="topic-icon">📢</span>站内公告</a>
+            <a href="/tree-hole" class="topic-nav-link topic-anon">
+                <span class="topic-icon">🌳</span>
+                匿名树洞
+            </a>
+            {% for item in sidebar_nav_items %}
+                <a href="{{ url_for('core.tag', tag_name=item.label) }}"
+                   class="topic-nav-link topic-{{ item.key }}"><span class="topic-icon">{{ item.icon }}</span>{{ item.label }}</a>
+            {% endfor %}
+        </nav>
+
+    </aside>
+
+
+    <main class="forum-main">
+
+        {% include "partials/back_link.html" %}
+
+        <div class="form-card">
+
+            {% if editing %}
+                <h1>编辑公告</h1>
+            {% else %}
+                <h1>发布公告</h1>
+            {% endif %}
+
+
+            {% with messages = get_flashed_messages() %}
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="flash-message">
+                            {{ message | safe }}
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+
+            <!--
+                公告表单接口：
+                - POST /announcement/new
+                - POST /announcement/<id>/edit
+                字段：title、content、images[]
+                图片会上传到 static/uploads/announcements，并以列表形式展示在公告详情页。
+            -->
+            <form method="POST"
+                  enctype="multipart/form-data">
+                {{ csrf_field() }}
+
+                <label>公告标题</label>
+
+                <input type="text"
+                       name="title"
+                       placeholder="请输入公告标题"
+                       value="{{ announcement.title or '' }}">
+
+
+                <label>
+                    公告内容
+                    <span class="form-tip">
+                        支持 Markdown 基础格式
+                    </span>
+                </label>
+
+                <textarea name="content"
+                          rows="12"
+                          placeholder="请输入公告内容...">{{ announcement.content or '' }}</textarea>
+
+
+                <label>
+                    公告图片
+                    <span class="form-tip">
+                        最多 {{ max_announcement_images }} 张，支持 jpg/jpeg/png/gif/webp
+                    </span>
+                </label>
+
+                <input type="file"
+                       name="images"
+                       accept="image/*"
+                       multiple>
+
+                {% if editing and announcement.images %}
+                    <div class="existing-image-list">
+                        <p>已保留图片</p>
+
+                        <div class="post-images">
+                            {% for image in announcement.images %}
+                                <img src="{{ url_for('static', filename=image) }}"
+                                     class="post-image"
+                                     alt="公告图片">
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% endif %}
+
+
+                {% if editing %}
+                    <button type="submit">保存修改</button>
+                {% else %}
+                    <button type="submit">发布公告</button>
+                {% endif %}
+
+            </form>
+
+        </div>
+
+    </main>
+
+</div>
+
+<script src="{{ url_for('static', filename='site.js') }}"></script>
+</body>
+</html>

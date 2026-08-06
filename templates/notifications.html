@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>通知中心</title>
+
+    {% include "partials/theme_bootstrap.html" %}
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="forum-layout">
+
+    <aside class="left-panel">
+
+        <div class="user-card">
+            <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
+                 class="big-avatar">
+
+            <h3>{{ session.get('nickname') }}</h3>
+
+            <a href="/user/{{ session.get('user_id') }}"
+               class="small-btn">
+                我的主页
+            </a>
+
+            <a href="/notifications"
+               class="small-btn notification-btn">
+                通知
+                {% if unread_notification_count %}
+                    <span class="notification-dot">{{ unread_notification_count }}</span>
+                {% endif %}
+            </a>
+
+            <form method="POST"
+                  action="/logout"
+                  class="inline-action-form">
+                {{ csrf_field() }}
+                <button type="submit"
+                        class="small-btn">
+                    退出登录
+                </button>
+            </form>
+        </div>
+
+        {% include "partials/sidebar_home_link.html" %}
+
+        <nav class="side-nav">
+            <a href="/" class="topic-nav-link topic-all"><span class="topic-icon">💬</span>全部主题</a>
+            <div class="side-nav-heading"><span class="topic-icon">▦</span>标签</div>
+            <a href="/announcements" class="topic-nav-link topic-announcement"><span class="topic-icon">📢</span>站内公告</a>
+            <a href="/tree-hole" class="topic-nav-link topic-anon">
+                <span class="topic-icon">🌳</span>
+                匿名树洞
+            </a>
+            {% for item in sidebar_nav_items %}
+                <a href="{{ url_for('core.tag', tag_name=item.label) }}"
+                   class="topic-nav-link topic-{{ item.key }}"><span class="topic-icon">{{ item.icon }}</span>{{ item.label }}</a>
+            {% endfor %}
+        </nav>
+
+    </aside>
+
+    <main class="forum-main">
+
+        {% include "partials/back_link.html" %}
+
+        <div class="page-header-row">
+            <h1>通知中心</h1>
+
+            {% if unread_count %}
+                <form method="POST"
+                      action="{{ url_for('users.mark_notifications_read') }}"
+                      class="inline-action-form">
+                    {{ csrf_field() }}
+                    <button type="submit"
+                            class="action-btn">
+                        全部已读（{{ unread_count }}）
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="flash-message">
+                        {{ message | safe }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {# ============ 未读区 ============ #}
+        <section class="notification-section notification-section-unread">
+            <h2 class="notification-section-title">
+                🆕 未读
+                <span class="notification-section-count">{{ unread_count }}</span>
+            </h2>
+
+            {% if unread_rendered %}
+                <div class="notification-list">
+                    {% for entry in unread_rendered %}
+                        {% if entry.kind == "single" %}
+                            {% set item = entry.item %}
+                            <a href="{{ url_for('users.open_notification', notif_id=item.id) }}"
+                               class="notification-item unread notification-type-{{ item.type }}">
+                                <div>
+                                    <strong>{{ item.message }}</strong>
+                                    {% if item.post_title %}
+                                        <span>相关帖子：{{ item.post_title }}</span>
+                                    {% endif %}
+                                </div>
+                                <time>{{ item.created_at }}</time>
+                            </a>
+                        {% else %}
+                            {# 折叠卡片：同 type 同 post 已经 ≥3 条 #}
+                            <div class="notification-group unread notification-type-{{ entry.type }}">
+                                <a href="{{ url_for('users.open_notification', notif_id=entry.latest.id) }}"
+                                   class="notification-group-summary">
+                                    <div>
+                                        <strong>
+                                            {{ entry.latest.message }}
+                                            <span class="notification-group-badge">+{{ entry.count - 1 }} 条同类</span>
+                                        </strong>
+                                        {% if entry.latest.post_title %}
+                                            <span>相关帖子：{{ entry.latest.post_title }}</span>
+                                        {% endif %}
+                                    </div>
+                                    <time>{{ entry.latest.created_at }}</time>
+                                </a>
+
+                                <div class="notification-group-actions">
+                                    <details class="notification-group-details">
+                                        <summary>展开 {{ entry.count }} 条</summary>
+                                        <ul class="notification-group-items">
+                                            {% for sub in entry.items %}
+                                                <li>
+                                                    <a href="{{ url_for('users.open_notification', notif_id=sub.id) }}">
+                                                        {{ sub.message }}
+                                                        <time>{{ sub.created_at }}</time>
+                                                    </a>
+                                                </li>
+                                            {% endfor %}
+                                        </ul>
+                                    </details>
+
+                                    <form method="POST"
+                                          action="{{ url_for('users.mark_notifications_read') }}"
+                                          class="inline-action-form">
+                                        {{ csrf_field() }}
+                                        <input type="hidden" name="type" value="{{ entry.type }}">
+                                        <button type="submit" class="small-btn">这类全部已读</button>
+                                    </form>
+                                </div>
+                            </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="empty-box">
+                    没有未读通知。
+                </div>
+            {% endif %}
+        </section>
+
+        {# ============ 已读区（线性、不折叠） ============ #}
+        {% if read_views %}
+            <section class="notification-section notification-section-read">
+                <h2 class="notification-section-title">
+                    📭 已读
+                </h2>
+
+                <div class="notification-list">
+                    {% for item in read_views %}
+                        <a href="{{ url_for('users.open_notification', notif_id=item.id) }}"
+                           class="notification-item notification-type-{{ item.type }}">
+                            <div>
+                                <strong>{{ item.message }}</strong>
+                                {% if item.post_title %}
+                                    <span>相关帖子：{{ item.post_title }}</span>
+                                {% endif %}
+                            </div>
+                            <time>{{ item.created_at }}</time>
+                        </a>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+
+        {% if not unread_rendered and not read_views %}
+            <div class="empty-box">
+                暂时没有通知。
+            </div>
+        {% endif %}
+
+    </main>
+
+</div>
+
+<script src="{{ url_for('static', filename='site.js') }}"></script>
+</body>
+</html>

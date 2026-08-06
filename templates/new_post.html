@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>{% if edit_mode %}编辑帖子{% else %}发布帖子{% endif %}</title>
+
+    {% include "partials/theme_bootstrap.html" %}
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="forum-layout">
+
+    <aside class="left-panel">
+
+        <div class="user-card">
+
+            <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
+                 class="big-avatar">
+
+            <h3>{{ session.get('nickname') }}</h3>
+            <p>写下你的校园故事吧。</p>
+
+            <a href="/user/{{ session.get('user_id') }}"
+               class="small-btn">
+                我的主页
+            </a>
+
+            {% include "_notification_link.html" %}
+
+            <form method="POST"
+                  action="/logout"
+                  class="inline-action-form">
+                {{ csrf_field() }}
+                <button type="submit"
+                        class="small-btn">
+                    退出登录
+                </button>
+            </form>
+
+        </div>
+
+        {% include "partials/sidebar_home_link.html" %}
+
+        <nav class="side-nav">
+            <a href="/" class="topic-nav-link topic-all"><span class="topic-icon">💬</span>全部主题</a>
+            <div class="side-nav-heading"><span class="topic-icon">▦</span>标签</div>
+            <a href="/announcements" class="topic-nav-link topic-announcement"><span class="topic-icon">📢</span>站内公告</a>
+            <a href="/tree-hole" class="topic-nav-link topic-anon">
+                <span class="topic-icon">🌳</span>
+                匿名树洞
+            </a>
+            {% for item in sidebar_nav_items %}
+                <a href="{{ url_for('core.tag', tag_name=item.label) }}"
+                   class="topic-nav-link topic-{{ item.key }}"><span class="topic-icon">{{ item.icon }}</span>{{ item.label }}</a>
+            {% endfor %}
+        </nav>
+
+    </aside>
+
+
+    <main class="forum-main">
+
+        {% include "partials/back_link.html" %}
+
+        <div class="form-card">
+
+            <h1>{% if edit_mode %}编辑帖子{% else %}发布帖子{% endif %}</h1>
+
+            {% if edit_mode %}
+                <p class="form-tip">
+                    标题、正文、标签、图片可以修改。
+                    附件不可修改（如需更换请删帖重发）。
+                    投票{% if existing_poll %}已锁定，只能整体删除{% else %}必须在发帖时创建，编辑时不能新增{% endif %}。
+                </p>
+            {% endif %}
+
+            {% with messages = get_flashed_messages() %}
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="flash-message">
+                            {{ message | safe }}
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+
+            <!--
+                发帖表单接口：
+                POST /new   字段：title、content、tags[]、images[]、attachment、has_poll、poll_question、poll_options
+                编辑接口：
+                POST /post/<id>/edit   字段：title、content、tags[]、images[]、keep_images[]
+                （编辑模式下投票/附件不在表单内，由独立按钮处理）
+            -->
+            <form method="POST"
+                  enctype="multipart/form-data"
+                  action="{% if edit_mode %}{{ url_for('posts.edit', post_id=edit_post_id) }}{% else %}{{ url_for('posts.new') }}{% endif %}">
+                {{ csrf_field() }}
+
+                <label>标题</label>
+
+                <input type="text"
+                       name="title"
+                       maxlength="200"
+                       placeholder="请输入帖子标题，最多 200 字"
+                       value="{{ draft_title or '' }}">
+
+
+                <label>
+                    标签
+                    <span class="form-tip">
+                        最多选择 {{ max_post_tags }} 个
+                    </span>
+                </label>
+
+                <div class="tag-checkbox-group">
+
+                    {% for tag in post_tags %}
+
+                        <label class="tag-checkbox">
+
+                            <input type="checkbox"
+                                   name="tags"
+                                   value="{{ tag }}"
+                                   {% if tag in selected_tags %}checked{% endif %}>
+
+                            {{ tag }}
+
+                        </label>
+
+                    {% endfor %}
+
+                </div>
+
+                {# 提示用户：想匿名发的话走树洞投稿（表白墙模式） #}
+                <div class="anon-warning">
+                    💡 想匿名发？请走 <a href="/tree-hole">🌳 匿名树洞</a> 投稿，
+                    内容会由树洞君审核后代为发布。
+                </div>
+
+                <div class="smart-tag-box">
+                    <div class="smart-tag-title">智能标签建议</div>
+                    <div id="smart-tag-suggestions"
+                         class="smart-tag-suggestions">
+                        <span class="smart-tag-empty">输入标题或内容后自动推荐标签</span>
+                    </div>
+                </div>
+
+
+                <label>
+                    内容
+                    <span class="form-tip">
+                        支持 Markdown 基础格式
+                    </span>
+                </label>
+
+                <textarea name="content"
+                          rows="12"
+                          placeholder="请输入帖子内容...">{{ draft_content or '' }}</textarea>
+
+
+                {% if edit_mode %}
+                    {# 编辑模式：投票不可改；已有投票时给独立的删除按钮 #}
+                    {% if existing_poll %}
+                        <section class="poll-editor poll-editor-locked">
+                            <label>问卷投票（已锁定）</label>
+                            <div class="form-tip">
+                                投票一经发布无法修改选项，避免篡改已有投票数据。
+                                如需调整，只能整体删除后重新发帖。
+                            </div>
+                            <div class="poll-locked-summary">
+                                <strong>{{ existing_poll.question }}</strong>
+                                <ul>
+                                    {% for opt in existing_poll.options %}
+                                        <li>{{ opt.text }}（{{ opt.vote_count }} 票）</li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        </section>
+                        {# 注意：「删除投票」是独立表单，不能嵌在外层 POST /edit 表单里 #}
+                    {% endif %}
+                {% else %}
+                    <section class="poll-editor">
+                        <label class="poll-toggle">
+                            <input type="checkbox"
+                                   id="has-poll"
+                                   name="has_poll"
+                                   value="1"
+                                   {% if poll_enabled %}checked{% endif %}>
+                            <span>添加问卷投票</span>
+                        </label>
+
+                        <div id="poll-fields"
+                             class="poll-fields"
+                             {% if not poll_enabled %}style="display: none;"{% endif %}>
+
+                            <label>投票题目</label>
+                            <input type="text"
+                                   name="poll_question"
+                                   placeholder="请输入投票题目"
+                                   value="{{ poll_question or '' }}">
+
+                            <label>投票选项（至少 2 个，最多 {{ max_poll_options }} 个）</label>
+                            <div id="poll-options-list" class="poll-options-list">
+                                {% for option in poll_options %}
+                                    <div class="poll-option-input">
+                                        <input type="text"
+                                               name="poll_options"
+                                               placeholder="选项 {{ loop.index }}"
+                                               value="{{ option }}">
+                                        <button type="button"
+                                                class="ghost-btn poll-remove-option">
+                                            删除
+                                        </button>
+                                    </div>
+                                {% endfor %}
+                            </div>
+
+                            <button type="button"
+                                    id="add-poll-option"
+                                    class="ghost-btn">
+                                添加选项
+                            </button>
+                        </div>
+                    </section>
+                {% endif %}
+
+
+                {% if edit_mode and existing_images %}
+                    <label>
+                        现有图片
+                        <span class="form-tip">
+                            取消勾选即从帖子里移除（磁盘文件也会被清理）
+                        </span>
+                    </label>
+                    <div class="existing-images-grid">
+                        {% for image_path in existing_images %}
+                            <label class="existing-image-item">
+                                <input type="checkbox"
+                                       name="keep_images"
+                                       value="{{ image_path }}"
+                                       checked>
+                                <img src="{{ url_for('static', filename=image_path) }}"
+                                     alt="已有图片">
+                            </label>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <label>
+                    {% if edit_mode %}追加新图片{% else %}上传图片{% endif %}
+                    <span class="form-tip">
+                        共最多 {{ max_post_images }} 张，支持 jpg/jpeg/png/gif/webp
+                    </span>
+                </label>
+
+                <input type="file"
+                       name="images"
+                       accept="image/*"
+                       multiple>
+
+                {% if edit_mode %}
+                    <label>文件分享</label>
+                    <div class="form-tip attachment-tip">
+                        附件不可在编辑里修改。如需替换或删除请删帖重发。
+                    </div>
+                {% else %}
+                    <label>
+                        文件分享
+                        <span class="form-tip">
+                            压缩包最大 {{ max_attachment_size_mb }}MB，有效期两周
+                        </span>
+                    </label>
+
+                    <input type="file"
+                           id="attachment-input"
+                           name="attachment"
+                           accept=".zip,.7z,.rar,.tar,.gz,.tgz,.bz2,.xz,.tar.gz,.tar.bz2,.tar.xz">
+
+                    <div class="form-tip attachment-tip">
+                        支持 {{ allowed_attachment_extensions }}，适合上传资料包、代码包或课程文件压缩包。
+                    </div>
+                {% endif %}
+
+
+                <button type="submit">
+                    {% if edit_mode %}保存修改{% else %}发布{% endif %}
+                </button>
+
+            </form>
+
+            {% if edit_mode and existing_poll %}
+                {# 删除投票走独立 POST 表单（嵌套 form 在 HTML 里非法） #}
+                <form method="POST"
+                      action="{{ url_for('posts.delete_poll', post_id=edit_post_id) }}"
+                      class="inline-action-form poll-delete-form"
+                      onsubmit="return confirm('确认删除这个投票？已有的投票数据会一并清空，且无法恢复。')">
+                    {{ csrf_field() }}
+                    <button type="submit" class="ghost-btn">删除投票</button>
+                </form>
+            {% endif %}
+
+        </div>
+
+    </main>
+
+</div>
+
+<script src="{{ url_for('static', filename='site.js') }}"></script>
+<script>
+const maxPollOptions = {{ max_poll_options }};
+const maxAttachmentSize = {{ max_attachment_size_mb }} * 1024 * 1024;
+const maxPostTags = {{ max_post_tags }};
+const availablePostTags = {{ post_tags | tojson }};
+
+
+const smartTagKeywords = {
+    "生涯规划": ["职业", "简历", "实习", "考研", "就业", "规划", "面试"],
+    "求助&答疑": ["求助", "怎么", "为什么", "报错", "问题", "请问", "答疑", "不会"],
+    "校园生活": ["食堂", "宿舍", "校园", "社团", "活动", "生活"],
+    "课程学习": ["作业", "课程", "高数", "英语", "考试", "复习", "课堂"],
+    "技术讨论": ["代码", "python", "flask", "前端", "后端", "数据库", "算法", "bug"],
+    "校园动态": ["通知", "新闻", "讲座", "比赛", "动态"],
+    "二手交易": ["出", "收", "二手", "交易", "转让", "闲置"],
+    "体育专区": ["篮球", "足球", "运动", "体育", "跑步"],
+    "失物招领": ["丢", "捡", "失物", "招领", "校卡", "钥匙"],
+    "游戏开黑": ["游戏", "开黑", "王者", "原神", "lol", "steam"],
+    "文化娱乐": ["电影", "音乐", "演出", "娱乐", "展览"],
+    "文件分享": ["资料", "文件", "压缩包", "分享", "下载", "附件"],
+    "反馈": ["反馈", "建议", "投诉", "bug", "优化"]
+};
+
+function setupSmartTagSuggestions() {
+    const titleInput = document.querySelector("input[name='title']");
+    const contentInput = document.querySelector("textarea[name='content']");
+    const suggestionBox = document.getElementById("smart-tag-suggestions");
+
+    if (!titleInput || !contentInput || !suggestionBox) {
+        return;
+    }
+
+    function checkedTagCount() {
+        return document.querySelectorAll("input[name='tags']:checked").length;
+    }
+
+    function selectTag(tag) {
+        const checkbox = Array.from(document.querySelectorAll("input[name='tags']")).find(function (item) {
+            return item.value === tag;
+        });
+
+        if (!checkbox || checkbox.checked) {
+            return;
+        }
+
+        if (checkedTagCount() >= maxPostTags) {
+            alert("标签最多选择 " + maxPostTags + " 个");
+            return;
+        }
+
+        checkbox.checked = true;
+    }
+
+    function renderSuggestions() {
+        const text = (titleInput.value + " " + contentInput.value).toLowerCase();
+        const scoredTags = availablePostTags.map(function (tag) {
+            const keywords = smartTagKeywords[tag] || [];
+            const score = keywords.reduce(function (total, keyword) {
+                return total + (text.includes(keyword.toLowerCase()) ? 1 : 0);
+            }, 0);
+            return { tag: tag, score: score };
+        }).filter(function (item) {
+            return item.score > 0;
+        }).sort(function (a, b) {
+            return b.score - a.score;
+        }).slice(0, 3);
+
+        suggestionBox.innerHTML = "";
+
+        if (!scoredTags.length) {
+            const empty = document.createElement("span");
+            empty.className = "smart-tag-empty";
+            empty.textContent = "输入标题或内容后自动推荐标签";
+            suggestionBox.appendChild(empty);
+            return;
+        }
+
+        scoredTags.forEach(function (item) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "smart-tag-chip";
+            button.textContent = item.tag;
+            button.addEventListener("click", function () {
+                selectTag(item.tag);
+            });
+            suggestionBox.appendChild(button);
+        });
+    }
+
+    titleInput.addEventListener("input", renderSuggestions);
+    contentInput.addEventListener("input", renderSuggestions);
+    renderSuggestions();
+}
+
+const attachmentInput = document.getElementById("attachment-input");
+if (attachmentInput) {
+    attachmentInput.addEventListener("change", function () {
+        const file = attachmentInput.files && attachmentInput.files[0];
+
+        if (file && file.size > maxAttachmentSize) {
+            alert("附件大小不能超过 {{ max_attachment_size_mb }}MB");
+            attachmentInput.value = "";
+        }
+    });
+}
+
+const hasPoll = document.getElementById("has-poll");
+const pollFields = document.getElementById("poll-fields");
+const pollOptionsList = document.getElementById("poll-options-list");
+const addPollOption = document.getElementById("add-poll-option");
+
+function updatePollFields() {
+    if (pollFields && hasPoll) {
+        pollFields.style.display = hasPoll.checked ? "block" : "none";
+    }
+}
+
+function refreshPollRemoveButtons() {
+    if (!pollOptionsList) {
+        return;
+    }
+
+    const rows = pollOptionsList.querySelectorAll(".poll-option-input");
+    rows.forEach(function (row) {
+        const button = row.querySelector(".poll-remove-option");
+        if (button) {
+            button.disabled = rows.length <= 2;
+        }
+    });
+}
+
+function bindPollRemove(button) {
+    button.addEventListener("click", function () {
+        button.closest(".poll-option-input").remove();
+        refreshPollRemoveButtons();
+    });
+}
+
+function addPollOptionRow() {
+    const rows = pollOptionsList.querySelectorAll(".poll-option-input");
+
+    if (rows.length >= maxPollOptions) {
+        alert("投票选项最多 " + maxPollOptions + " 个");
+        return;
+    }
+
+    const row = document.createElement("div");
+    row.className = "poll-option-input";
+    row.innerHTML = `
+        <input type="text" name="poll_options" placeholder="选项 ${rows.length + 1}">
+        <button type="button" class="ghost-btn poll-remove-option">删除</button>
+    `;
+    pollOptionsList.appendChild(row);
+    bindPollRemove(row.querySelector(".poll-remove-option"));
+    refreshPollRemoveButtons();
+}
+
+if (hasPoll && pollFields && pollOptionsList && addPollOption) {
+    hasPoll.addEventListener("change", updatePollFields);
+    addPollOption.addEventListener("click", addPollOptionRow);
+    pollOptionsList.querySelectorAll(".poll-remove-option").forEach(bindPollRemove);
+    updatePollFields();
+    refreshPollRemoveButtons();
+}
+
+setupSmartTagSuggestions();
+</script>
+</body>
+</html>

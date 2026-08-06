@@ -1,0 +1,21 @@
+{# ============================================================
+   主题模式 bootstrap：必须在 <link rel="stylesheet"> 之前 include
+   ------------------------------------------------------------
+   作用：在浏览器解析 style.css 之前就把 <html data-theme="dark|light">
+        设上，避免「先渲染亮色 → 再补暗色」的 FOUC（白屏闪一下）。
+   site.js 里的同名 bootstrapTheme() 仍保留，作为兜底 + 给切换按钮用。
+   修改此文件请同步 static/site.js 顶部的 bootstrapTheme()。
+   ============================================================ #}
+<script>
+(function () {
+    try {
+        var stored = window.localStorage.getItem("theme");
+        var theme = (stored === "dark" || stored === "light")
+            ? stored
+            : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+    } catch (_) { /* localStorage 不可用时默认亮色 */ }
+})();
+</script>

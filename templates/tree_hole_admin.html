@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>🌳 树洞审核 · {{ submissions | length }} 待审</title>
+    {% include "partials/theme_bootstrap.html" %}
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="forum-layout">
+
+    <aside class="left-panel">
+        <div class="user-card">
+            <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
+                 class="big-avatar">
+            <h3>{{ session.get('nickname') }}</h3>
+            <p>🌳 树洞管理员</p>
+            <a href="/user/{{ session.get('user_id') }}" class="small-btn">我的主页</a>
+            {% include "_notification_link.html" %}
+            <form method="POST" action="/logout" class="inline-action-form">
+                {{ csrf_field() }}
+                <button type="submit" class="small-btn">退出登录</button>
+            </form>
+        </div>
+
+        {% include "partials/sidebar_home_link.html" %}
+
+        <nav class="side-nav">
+            <a href="/" class="topic-nav-link topic-all"><span class="topic-icon">💬</span>全部主题</a>
+            <div class="side-nav-heading"><span class="topic-icon">▦</span>标签</div>
+            <a href="/announcements" class="topic-nav-link topic-announcement"><span class="topic-icon">📢</span>站内公告</a>
+            <a href="/tree-hole" class="topic-nav-link topic-anon active-nav">
+                <span class="topic-icon">🌳</span>匿名树洞
+            </a>
+            {% for item in sidebar_nav_items %}
+                <a href="{{ url_for('core.tag', tag_name=item.label) }}"
+                   class="topic-nav-link topic-{{ item.key }}"><span class="topic-icon">{{ item.icon }}</span>{{ item.label }}</a>
+            {% endfor %}
+        </nav>
+    </aside>
+
+
+    <main class="forum-main">
+
+        {% include "partials/back_link.html" %}
+
+        <div class="page-header-row">
+            <h1>🌳 待审树洞投稿</h1>
+            <span class="th-pending-count">{{ submissions | length }} 条等待审核</span>
+        </div>
+
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="flash-message">{{ message | safe }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% if submissions %}
+            <div class="th-sub-list">
+                {% for sub in submissions %}
+                    <article class="th-sub-card th-sub-pending">
+
+                        <div class="th-sub-head">
+                            <span class="th-status-badge th-status-pending">⏳ 待审 #{{ sub.id }}</span>
+                            <span class="th-sub-time">{{ sub.created_at }}</span>
+                            {% if sub.is_anonymous %}
+                                <span class="th-status-badge th-status-anon">🌳 匿名投稿</span>
+                            {% else %}
+                                <span class="th-status-badge th-status-signed">✍️ 署名（{{ sub.submitter_username }}）</span>
+                            {% endif %}
+                            <span class="th-sub-submitter">
+                                投稿人：<a href="/user/{{ sub.submitter_id }}">{{ sub.submitter_username }}</a>
+                            </span>
+                        </div>
+
+                        <div class="th-sub-content">{{ sub.content }}</div>
+
+                        {% if sub.images %}
+                            <div class="post-images th-sub-images">
+                                {% for image in sub.images %}
+                                    <img src="{{ url_for('static', filename=image) }}"
+                                         class="post-image"
+                                         alt="投稿图片">
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+
+                        <div class="th-sub-actions">
+                            <form method="POST"
+                                  action="/admin/tree-hole/{{ sub.id }}/approve"
+                                  class="inline-action-form"
+                                  onsubmit="return confirm('确认通过这条投稿并发布到树洞？');">
+                                {{ csrf_field() }}
+                                <button type="submit" class="action-btn">✅ 通过并发布</button>
+                            </form>
+
+                            <details class="th-reject-box">
+                                <summary class="delete-btn">❌ 拒绝</summary>
+                                <form method="POST"
+                                      action="/admin/tree-hole/{{ sub.id }}/reject"
+                                      class="th-reject-form">
+                                    {{ csrf_field() }}
+                                    <input type="text"
+                                           name="reject_reason"
+                                           maxlength="500"
+                                           placeholder="拒绝理由（会通知投稿人）"
+                                           required>
+                                    <button type="submit" class="delete-btn">确认拒绝</button>
+                                </form>
+                            </details>
+                        </div>
+
+                    </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-box">
+                🎉 当前没有待审投稿。
+            </div>
+        {% endif %}
+
+    </main>
+
+</div>
+
+<script src="{{ url_for('static', filename='site.js') }}"></script>
+</body>
+</html>

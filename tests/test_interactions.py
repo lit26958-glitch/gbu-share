@@ -1571,6 +1571,37 @@ def test_at_bot_does_not_send_notification():
     )
 
 
+def test_private_at_bot_reply_inherits_private_visibility():
+    """私聊评论 @ 小浪时，bot 回复只能由触发者、bot 和管理员看到。"""
+    bot_uid = db.get_or_create_bot_user()
+    author_id = db.get_user_by_student_no(USER_A)["id"]
+    trigger_author_id = db.get_user_by_student_no(USER_B)["id"]
+    comments_before = db.get_comments_by_post(MENTION_POST_ID)
+    old_ids = {comment["id"] for comment in comments_before}
+
+    client = make_client()
+    login(client, USER_B)
+    response = post_form(
+        client,
+        f"/comment/{MENTION_POST_ID}",
+        {"content": "@小浪 这句话只给你看", "private_to_mentions": "1"},
+        ref=f"/post/{MENTION_POST_ID}",
+    )
+    assert response.status_code == 302
+
+    new_bot_replies = [
+        comment for comment in db.get_comments_by_post(MENTION_POST_ID)
+        if comment["id"] not in old_ids and comment["user_id"] == bot_uid
+    ]
+    assert len(new_bot_replies) == 1, f"应新增 1 条 bot 私密回复，实际 {len(new_bot_replies)}"
+    reply = dict(new_bot_replies[0])
+    assert int(reply["private_to_mentions"]) == 1, "bot 回复必须继承私密可见范围"
+    assert trigger_author_id in {item["id"] for item in db.get_comment_mentions(reply["id"])}, \
+        "触发者必须是 bot 私密回复的可见对象"
+    assert db.can_view_private_comment(reply, trigger_author_id), "触发者应能看到 bot 回复"
+    assert not db.can_view_private_comment(reply, author_id), "无关用户不应看到 bot 私密回复"
+
+
 def test_normal_comment_does_not_trigger_bot():
     """普通评论（没 @ 小浪）→ 不会触发 bot 回复。"""
     bot_uid = db.get_or_create_bot_user()
@@ -1595,6 +1626,75 @@ def test_normal_comment_does_not_trigger_bot():
     ]
     assert len(bot_comments_after) == len(bot_comments_before), \
         f"没 @ bot 时不应触发，实际 bot 评论数从 {len(bot_comments_before)} 变成 {len(bot_comments_after)}"
+
+
+def test_bot_intent_and_branch_context():
+    """Intent classification and reply-branch context stay bounded and separated."""
+    from app_utils.bot import _classify_intent, _fetch_context, _reply_mode
+
+    assert _classify_intent("@\u5c0f\u6d6a \u7ad9\u5185\u6709\u6ca1\u6709\u76f8\u5173\u5185\u5bb9") == "site_search"
+    assert _classify_intent("@\u5c0f\u6d6a \u5e2e\u6211\u603b\u7ed3\u4e00\u4e0b") == "summary"
+    assert _classify_intent("@\u5c0f\u6d6a \u8fd9\u4e2a\u62a5\u9519\u600e\u4e48\u89e3\u51b3") == "help"
+    assert _classify_intent("@\u5c0f\u6d6a \u4f60\u600e\u4e48\u770b") == "opinion"
+    assert _classify_intent("@\u5c0f\u6d6a \u4eca\u665a\u5f00\u9ed1\u5417") == "banter"
+
+    author_id = db.get_user_by_student_no(USER_A)["id"]
+    commenter_id = db.get_user_by_student_no(USER_B)["id"]
+    post_id = db.create_post(
+        user_id=author_id,
+        title="bot branch context",
+        content="branch context test post",
+        tags=["test"],
+    )
+    root_id = db.create_comment(post_id, author_id, content="root context")
+    trigger_id = db.create_comment(
+        post_id, commenter_id, content="@\u5c0f\u6d6a please explain", parent_id=root_id
+    )
+    child_id = db.create_comment(post_id, author_id, content="child reply", parent_id=trigger_id)
+    unrelated_id = db.create_comment(post_id, author_id, content="unrelated recent comment")
+    private_id = db.create_comment(
+        post_id, commenter_id, content="private branch detail",
+        parent_id=trigger_id, private_to_mentions=True, mention_user_ids=[author_id],
+    )
+
+    _, branch, recent = _fetch_context(post_id, trigger_id)
+    branch_ids = {item["id"] for item in branch}
+    recent_ids = {item["id"] for item in recent}
+    assert root_id in branch_ids, "parent chain must be supplied as branch context"
+    assert child_id in branch_ids, "public child reply must be supplied as branch context"
+    assert trigger_id not in branch_ids, "trigger is passed in its own prompt section"
+    assert unrelated_id in recent_ids, "unrelated recent discussion must remain separate"
+    assert private_id not in branch_ids | recent_ids, "private comments must never enter bot context"
+
+    bot_id = db.get_or_create_bot_user()
+    first_id = db.create_comment(
+        post_id, commenter_id, content="@\u5c0f\u6d6a \u5b66\u4e60\u8d44\u6599\u6709\u5417",
+        mention_user_ids=[bot_id],
+    )
+    second_id = db.create_comment(
+        post_id, commenter_id, content="@\u5c0f\u6d6a \u5b66\u4e60\u8d44\u6599\u6709\u5417",
+        mention_user_ids=[bot_id],
+    )
+    first_intent, first_mode = _reply_mode(post_id, commenter_id, first_id, "\u5b66\u4e60\u8d44\u6599\u6709\u5417")
+    second_intent, second_mode = _reply_mode(post_id, commenter_id, second_id, "\u5b66\u4e60\u8d44\u6599\u6709\u5417")
+    assert first_intent == second_intent == "mention"
+    assert first_mode == "playful", "first casual request may receive a short joke"
+    assert second_mode == "serious", "same user repeat in one post must become a useful answer"
+
+    source_post_id = db.create_post(
+        user_id=author_id,
+        title="botcrosssource",
+        content="botcrosssource evidence",
+        tags=["test"],
+    )
+    from app_utils.bot import _append_source_links, _site_search_context
+    site_context, sources = _site_search_context("@\u5c0f\u6d6a \u7ad9\u5185\u6709\u6ca1\u6709 botcrosssource \u76f8\u5173\u5185\u5bb9")
+    assert "botcrosssource" in site_context, "explicit site search must receive public cross-post evidence"
+    assert any(source["url"] == f"/post/{source_post_id}" for source in sources), \
+        "cross-post evidence must retain a direct post source"
+    rendered_reply = _append_source_links("\u627e\u5230\u4e86", sources)
+    assert f"](/post/{source_post_id})" in rendered_reply, \
+        "bot search replies must append an internal clickable source link"
 
 
 # ---- 9.5 「← 返回」按钮：多级导航防循环（COLLAB_NOTES §7.1） -------------
@@ -1759,6 +1859,11 @@ def test_ai_recommend_excludes_system_and_bot():
     assert "小浪" not in unames, f"机器人泄露进推荐：{unames}"
 
 
+def test_background_crop_form_memory_limit_allows_fixed_canvas_result():
+    """A 900x320 Base64 crop must not hit Flask's default 500 KB field limit."""
+    assert app.config["MAX_FORM_MEMORY_SIZE"] == 2 * 1024 * 1024
+
+
 # ----------------------------------------------------------------------
 # 4) 入口
 # ----------------------------------------------------------------------
@@ -1836,7 +1941,9 @@ TEST_FUNCTIONS = [
     ("bot: 树洞贴里候选名单为空 → 不会出现", test_bot_not_in_tree_hole_candidates),
     ("bot: 评论 @小浪 → bot 自动落库一条回复", test_at_bot_triggers_reply),
     ("bot: @小浪 是同步阻塞 → 不发通知", test_at_bot_does_not_send_notification),
+    ("bot: 私聊 @小浪 → 回复继承私密可见范围", test_private_at_bot_reply_inherits_private_visibility),
     ("bot: 没 @ 的普通评论 → 不触发 bot", test_normal_comment_does_not_trigger_bot),
+    ("bot: 意图识别 + 评论分支上下文", test_bot_intent_and_branch_context),
     # 「← 返回」按钮多级导航防循环（COLLAB_NOTES §7.1）
     ("返回: 同站 referrer → 带 data-back-history 标记", test_back_link_same_site_referrer_gets_history_marker),
     ("返回: 无 referrer → 走兜底链接", test_back_link_without_referrer_falls_back_to_default),
@@ -1847,6 +1954,7 @@ TEST_FUNCTIONS = [
     ("AI 上下文脱敏树洞投稿人真实昵称", test_ai_context_masks_tree_hole_submitter_identity),
     ("AI 搜索分词：自然语言整句能命中", test_ai_search_tokenizes_natural_language),
     ("AI 推荐问谁：排除系统账号与机器人", test_ai_recommend_excludes_system_and_bot),
+    ("background crop form field limit covers fixed canvas output", test_background_crop_form_memory_limit_allows_fixed_canvas_result),
 ]
 
 

@@ -169,6 +169,10 @@ app = Flask(__name__, template_folder="templates", static_folder="static")
 app.secret_key = get_configured_secret_key()
 app.config["JSON_AS_ASCII"] = False
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024
+# The fixed background crop is submitted as Base64 in a multipart text field.
+# Flask 3.1 defaults MAX_FORM_MEMORY_SIZE to 500_000 bytes, which can reject
+# a 900x320 PNG crop before the route runs. The fixed canvas stays below 2 MiB.
+app.config["MAX_FORM_MEMORY_SIZE"] = 2 * 1024 * 1024
 
 
 for upload_dir in (

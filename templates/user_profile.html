@@ -770,6 +770,10 @@ if (backgroundInput && backgroundCanvas && backgroundPanel && backgroundZoom && 
 
     backgroundForm.addEventListener("submit", function () {
         drawBackgroundCrop();
+        // The crop is already in the hidden field; do not upload the original too.
+        if (croppedBackgroundData.value) {
+            backgroundInput.disabled = true;
+        }
     });
 
     if (backgroundCancelBtn) {

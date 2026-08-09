@@ -884,14 +884,16 @@ def comment(post_id):
 
     # 「🌊 小浪」机器人触发：评论作者 @ 了 bot 时同步调 DeepSeek 落一条 bot 回复。
     # 防自我循环 / 限流 / AI 未配置 / 调用失败 全部在 bot 模块里兜底，永不抛异常。
-    # 注意：private_to_mentions（仅 @ 的人可见）时仍然触发——bot 本身是被 @ 的人之一，
-    # 它的回复也会标 private 才合理；但为简化语义，bot 回复默认公开，让其它读者也能看到。
+    # 私聊评论里 bot 虽是被 @ 的人之一，但其回复必须继承私聊可见范围，
+    # 并把原评论作者作为 bot 回复的可见对象，不能把私聊语义带到公开区。
     if should_trigger_for_comment(commenter_id, [u["id"] for u in mention_users]):
         post_bot_reply(
             post_id=post_id,
             parent_comment_id=comment_id,
             trigger_comment_text=content,
             trigger_author_name=actor_name,
+            trigger_author_id=commenter_id,
+            private_to_mentions=private_to_mentions,
         )
 
     if wants_json_response():

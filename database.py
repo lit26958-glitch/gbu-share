@@ -342,6 +342,7 @@ def migrate_db():
         _normalize_follows_schema(conn)
         _normalize_likes_schema(conn)
         _migrate_legacy_likes(conn)
+        _ensure_ai_public_fts(conn)
         _ensure_indexes(conn)
         _sync_admin_flags(conn)
         _strip_illegitimate_anonymous_tag(conn)
@@ -370,6 +371,84 @@ def _column_names(conn, table):
 def _ensure_table(conn, _name, sql):
     conn.execute(sql)
 
+
+
+def _ensure_ai_public_fts(conn):
+    """?? AI ??????? FTS5 ???"""
+    exists = conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'ai_public_fts'").fetchone()
+    if not exists:
+        conn.execute("""
+            CREATE VIRTUAL TABLE ai_public_fts USING fts5(
+                record_type UNINDEXED, record_id UNINDEXED, content,
+                tokenize='trigram'
+            )
+        """)
+        conn.execute("""
+            INSERT INTO ai_public_fts(record_type, record_id, content)
+            SELECT 'post', id, title || ' ' || content || ' ' || tags FROM posts
+        """)
+        conn.execute("""
+            INSERT INTO ai_public_fts(record_type, record_id, content)
+            SELECT 'comment', id, content FROM comments WHERE private_to_mentions = 0
+        """)
+        conn.execute("""
+            INSERT INTO ai_public_fts(record_type, record_id, content)
+            SELECT 'announcement', id, title || ' ' || content FROM announcements
+        """)
+
+    conn.executescript("""
+        CREATE TRIGGER IF NOT EXISTS ai_fts_post_insert AFTER INSERT ON posts BEGIN
+          INSERT INTO ai_public_fts(record_type, record_id, content)
+          VALUES ('post', new.id, new.title || ' ' || new.content || ' ' || new.tags);
+        END;
+        CREATE TRIGGER IF NOT EXISTS ai_fts_post_update AFTER UPDATE OF title, content, tags ON posts BEGIN
+          DELETE FROM ai_public_fts WHERE record_type = 'post' AND record_id = old.id;
+          INSERT INTO ai_public_fts(record_type, record_id, content)
+          VALUES ('post', new.id, new.title || ' ' || new.content || ' ' || new.tags);
+        END;
+        CREATE TRIGGER IF NOT EXISTS ai_fts_post_delete AFTER DELETE ON posts BEGIN
+          DELETE FROM ai_public_fts WHERE record_type = 'post' AND record_id = old.id;
+        END;
+        CREATE TRIGGER IF NOT EXISTS ai_fts_comment_insert AFTER INSERT ON comments WHEN new.private_to_mentions = 0 BEGIN
+          INSERT INTO ai_public_fts(record_type, record_id, content) VALUES ('comment', new.id, new.content);
+        END;
+        CREATE TRIGGER IF NOT EXISTS ai_fts_comment_update AFTER UPDATE OF content, private_to_mentions ON comments BEGIN
+          DELETE FROM ai_public_fts WHERE record_type = 'comment' AND record_id = old.id;
+          INSERT INTO ai_public_fts(record_type, record_id, content)
+          SELECT 'comment', new.id, new.content WHERE new.private_to_mentions = 0;
+        END;
+        CREATE TRIGGER IF NOT EXISTS ai_fts_comment_delete AFTER DELETE ON comments BEGIN
+          DELETE FROM ai_public_fts WHERE record_type = 'comment' AND record_id = old.id;
+        END;
+        CREATE TRIGGER IF NOT EXISTS ai_fts_announcement_insert AFTER INSERT ON announcements BEGIN
+          INSERT INTO ai_public_fts(record_type, record_id, content)
+          VALUES ('announcement', new.id, new.title || ' ' || new.content);
+        END;
+        CREATE TRIGGER IF NOT EXISTS ai_fts_announcement_update AFTER UPDATE OF title, content ON announcements BEGIN
+          DELETE FROM ai_public_fts WHERE record_type = 'announcement' AND record_id = old.id;
+          INSERT INTO ai_public_fts(record_type, record_id, content)
+          VALUES ('announcement', new.id, new.title || ' ' || new.content);
+        END;
+        CREATE TRIGGER IF NOT EXISTS ai_fts_announcement_delete AFTER DELETE ON announcements BEGIN
+          DELETE FROM ai_public_fts WHERE record_type = 'announcement' AND record_id = old.id;
+        END;
+    """)
+
+
+def _ai_fts_record_ids(conn, record_type, terms, limit):
+    """? FTS5 ????? id??????? LIKE ???"""
+    usable = [term for term in terms if len(term) >= 3]
+    if not usable:
+        return []
+    match = " OR ".join('"' + term.replace('"', ' ') + '"' for term in usable)
+    try:
+        rows = conn.execute(
+            "SELECT record_id FROM ai_public_fts WHERE record_type = ? AND ai_public_fts MATCH ? ORDER BY bm25(ai_public_fts) LIMIT ?",
+            (record_type, match, limit),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    return [int(row['record_id']) for row in rows]
 
 def _ensure_indexes(conn):
     """补齐常用列表、详情、点赞查询需要的索引。"""
@@ -1546,8 +1625,14 @@ def get_ai_public_context(query="", post_id=None, profile_user_id=None, limit=8)
         params = []
         post_filter = ""
         if terms:
-            frag, params = _or_like(["posts.title", "posts.content", "posts.tags", "users.username"])
-            post_filter = f" AND ({frag})"
+            post_ids = _ai_fts_record_ids(conn, "post", terms, limit * 5)
+            if post_ids:
+                placeholders = ",".join("?" * len(post_ids))
+                post_filter = f" AND posts.id IN ({placeholders})"
+                params = post_ids
+            else:
+                frag, params = _or_like(["posts.title", "posts.content", "posts.tags", "users.username"])
+                post_filter = f" AND ({frag})"
 
         posts = conn.execute(
             f"""
@@ -1585,8 +1670,14 @@ def get_ai_public_context(query="", post_id=None, profile_user_id=None, limit=8)
         comment_filter = ""
         comment_params = []
         if terms:
-            frag, comment_params = _or_like(["comments.content", "posts.title", "users.username"])
-            comment_filter = f" AND ({frag})"
+            comment_ids = _ai_fts_record_ids(conn, "comment", terms, limit * 5)
+            if comment_ids:
+                placeholders = ",".join("?" * len(comment_ids))
+                comment_filter = f" AND comments.id IN ({placeholders})"
+                comment_params = comment_ids
+            else:
+                frag, comment_params = _or_like(["comments.content", "posts.title", "users.username"])
+                comment_filter = f" AND ({frag})"
 
         comments = conn.execute(
             f"""
@@ -1613,8 +1704,14 @@ def get_ai_public_context(query="", post_id=None, profile_user_id=None, limit=8)
         announcement_filter = ""
         announcement_params = []
         if terms:
-            frag, announcement_params = _or_like(["title", "content"])
-            announcement_filter = f"WHERE {frag}"
+            announcement_ids = _ai_fts_record_ids(conn, "announcement", terms, max(3, limit // 2) * 5)
+            if announcement_ids:
+                placeholders = ",".join("?" * len(announcement_ids))
+                announcement_filter = f"WHERE id IN ({placeholders})"
+                announcement_params = announcement_ids
+            else:
+                frag, announcement_params = _or_like(["title", "content"])
+                announcement_filter = f"WHERE {frag}"
 
         announcements = conn.execute(
             f"""

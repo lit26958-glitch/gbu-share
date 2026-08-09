@@ -1129,18 +1129,6 @@
         });
     }
 
-    window.toggleReply = function (id) {
-        const box = document.getElementById(id);
-
-        if (!box) {
-            return;
-        }
-
-        const shouldOpen = box.style.display === "none" || box.hidden;
-        box.style.display = shouldOpen ? "block" : "none";
-        box.classList.toggle("is-expanded", shouldOpen);
-    };
-
     function setupBackLinks() {
         // 「← 返回」按钮（partials/back_link.html）：
         // 服务端确认过同站 referrer 的链接带 data-back-history 标记，
@@ -1169,6 +1157,18 @@
             history.back();
         });
     }
+
+    window.toggleReply = function (id) {
+        const box = document.getElementById(id);
+
+        if (!box) {
+            return;
+        }
+
+        const shouldOpen = box.style.display === "none" || box.hidden;
+        box.style.display = shouldOpen ? "block" : "none";
+        box.classList.toggle("is-expanded", shouldOpen);
+    };
 
     document.addEventListener("DOMContentLoaded", function () {
         ensureCyberBackdrop();

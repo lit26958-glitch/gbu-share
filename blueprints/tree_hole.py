@@ -14,6 +14,8 @@
 - GET/POST /tree-hole/submit                        -> tree_hole.submit
 - GET  /tree-hole/my                                -> tree_hole.my
 - GET  /admin/tree-hole                             -> tree_hole.admin
+- POST /admin/tree-hole/<int:id>/claim              -> tree_hole.claim
+- POST /admin/tree-hole/<int:id>/release            -> tree_hole.release
 - POST /admin/tree-hole/<int:id>/approve            -> tree_hole.approve
 - POST /admin/tree-hole/<int:id>/reject             -> tree_hole.reject
 """
@@ -31,12 +33,22 @@ from flask import (
 import database as db
 
 from app_utils.constants import ANONYMOUS_TAG
+from app_utils.notifications import notify_tree_hole_admins
 from app_utils.tags import split_post_images
 from app_utils.time_text import rows_to_list, safe_int
 from app_utils.uploads import cleanup_uploaded_assets, save_post_images
 
 
 bp = Blueprint("tree_hole", __name__)
+
+
+def _tree_hole_lock_message(submission):
+    """返回其他管理员操作旧页面时的站内提示。"""
+
+    if submission and submission["status"] == "in_review":
+        handler = submission["reviewer_username"] or "其他管理员"
+        return f"此内容已在审核中，管理员：{handler}"
+    return "投稿不存在或已被处理"
 
 
 @bp.route("/tree-hole")
@@ -79,11 +91,16 @@ def submit():
     images = []
     try:
         images = save_post_images(request.files.getlist("images"))
-        db.create_tree_hole_submission(
+        submission_id = db.create_tree_hole_submission(
             submitter_id=session["user_id"],
             content=content,
             images=images,
             is_anonymous=is_anonymous,
+        )
+        notify_tree_hole_admins(
+            "tree_hole_pending",
+            f"有新的树洞投稿待审核（#{submission_id}）",
+            actor_id=session["user_id"],
         )
     except ValueError as error:
         cleanup_uploaded_assets(images, None)
@@ -126,7 +143,8 @@ def admin():
         flash("此页面只对树洞管理员开放")
         return redirect(url_for("core.index"))
 
-    rows = rows_to_list(db.list_pending_tree_hole_submissions(limit=100))
+    current_user_id = session.get("user_id")
+    rows = rows_to_list(db.list_tree_hole_review_submissions(limit=100))
     submissions = []
     for row in rows:
         submissions.append({
@@ -137,9 +155,47 @@ def admin():
             "is_anonymous": bool(safe_int(row["is_anonymous"])),
             "created_at": row["created_at"],
             "images": split_post_images(row["images"] or ""),
+            "status": row["status"],
+            "reviewer_id": row["reviewer_id"],
+            "reviewer_username": row["reviewer_username"] or "",
+            "is_current_reviewer": row["reviewer_id"] == current_user_id,
         })
 
     return render_template("tree_hole_admin.html", submissions=submissions)
+
+
+@bp.route("/admin/tree-hole/<int:submission_id>/claim", methods=["POST"])
+def claim(submission_id):
+    """树洞管理员原子认领一条待审投稿。"""
+
+    user_id = session.get("user_id")
+    if not db.is_tree_hole_admin(user_id):
+        flash("此操作只对树洞管理员开放")
+        return redirect(url_for("core.index"))
+
+    if db.begin_tree_hole_review(submission_id, user_id):
+        flash("已开始审核")
+    else:
+        flash(_tree_hole_lock_message(db.get_tree_hole_submission(submission_id)))
+
+    return redirect(url_for("tree_hole.admin"))
+
+
+@bp.route("/admin/tree-hole/<int:submission_id>/release", methods=["POST"])
+def release(submission_id):
+    """审核人主动放弃树洞投稿审核。"""
+
+    user_id = session.get("user_id")
+    if not db.is_tree_hole_admin(user_id):
+        flash("此操作只对树洞管理员开放")
+        return redirect(url_for("core.index"))
+
+    if db.release_tree_hole_review(submission_id, user_id):
+        flash("已放弃审核，投稿恢复待审")
+    else:
+        flash("该投稿已不在你的审核中")
+
+    return redirect(url_for("tree_hole.admin"))
 
 
 @bp.route("/admin/tree-hole/<int:submission_id>/approve", methods=["POST"])
@@ -151,8 +207,12 @@ def approve(submission_id):
         return redirect(url_for("core.index"))
 
     submission = db.get_tree_hole_submission(submission_id)
-    if submission is None or submission["status"] != "pending":
-        flash("投稿不存在或已被处理")
+    if (
+        submission is None
+        or submission["status"] != "in_review"
+        or submission["reviewer_id"] != session["user_id"]
+    ):
+        flash(_tree_hole_lock_message(submission))
         return redirect(url_for("tree_hole.admin"))
 
     sys_uid = db.get_or_create_tree_hole_system_user()
@@ -184,7 +244,11 @@ def approve(submission_id):
         flash(f"代发失败：{error}")
         return redirect(url_for("tree_hole.admin"))
 
-    db.approve_tree_hole_submission(submission_id, session["user_id"], post_id)
+    if not db.approve_tree_hole_submission(submission_id, session["user_id"], post_id):
+        db.delete_post(post_id)
+        flash(_tree_hole_lock_message(db.get_tree_hole_submission(submission_id)))
+        return redirect(url_for("tree_hole.admin"))
+
     db.create_notification(
         recipient_id=submission["submitter_id"],
         actor_id=session["user_id"],
@@ -205,12 +269,19 @@ def reject(submission_id):
         return redirect(url_for("core.index"))
 
     submission = db.get_tree_hole_submission(submission_id)
-    if submission is None or submission["status"] != "pending":
-        flash("投稿不存在或已被处理")
+    if (
+        submission is None
+        or submission["status"] != "in_review"
+        or submission["reviewer_id"] != session["user_id"]
+    ):
+        flash(_tree_hole_lock_message(submission))
         return redirect(url_for("tree_hole.admin"))
 
     reason = request.form.get("reject_reason", "").strip() or "（未填写理由）"
-    db.reject_tree_hole_submission(submission_id, session["user_id"], reason)
+    if not db.reject_tree_hole_submission(submission_id, session["user_id"], reason):
+        flash(_tree_hole_lock_message(db.get_tree_hole_submission(submission_id)))
+        return redirect(url_for("tree_hole.admin"))
+
     db.create_notification(
         recipient_id=submission["submitter_id"],
         actor_id=session["user_id"],

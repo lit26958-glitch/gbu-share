@@ -70,3 +70,21 @@ def notify_admins(notification_type, message, actor_id=None, exclude_user_ids=No
             post_id=post_id,
             comment_id=comment_id,
         )
+
+
+def notify_tree_hole_admins(notification_type, message, actor_id=None, exclude_user_ids=None):
+    """给所有树洞管理员发送待审核通知。"""
+
+    excluded = {int(user_id) for user_id in (exclude_user_ids or []) if user_id}
+    actor = actor_id or session.get("user_id")
+
+    for admin_id in db.get_tree_hole_admin_user_ids():
+        if int(admin_id) in excluded:
+            continue
+
+        db.create_notification(
+            recipient_id=admin_id,
+            actor_id=actor,
+            notification_type=notification_type,
+            message=message,
+        )

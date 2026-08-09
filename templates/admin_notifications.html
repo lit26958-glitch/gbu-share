@@ -126,7 +126,7 @@
                                 </form>
                             {% endif %}
 
-                            {% if report.can_handle and (report.status == "pending" or report.handler_admin_id == session.get('user_id')) %}
+                            {% if report.status == "in_review" and report.handler_admin_id == session.get('user_id') %}
                                 <form method="POST"
                                       action="/admin/report/{{ report.id }}/resolve"
                                       class="admin-report-resolve-form">
@@ -151,9 +151,15 @@
                                         </button>
                                     </div>
                                 </form>
+                                <form method="POST"
+                                      action="/admin/report/{{ report.id }}/release"
+                                      class="inline-action-form">
+                                    {{ csrf_field() }}
+                                    <button type="submit" class="small-btn">放弃审核</button>
+                                </form>
                             {% elif report.status == "in_review" %}
                                 <div class="admin-report-locked">
-                                    正在由 {{ report.handler_admin_name }} 处理
+                                    审核中｜管理员：{{ report.handler_admin_name }}
                                 </div>
                             {% endif %}
                         </div>

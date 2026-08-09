@@ -451,7 +451,7 @@ def _ensure_tree_hole_tables(conn):
     """匿名树洞投稿表。
 
     投稿人提交 → 待审 → 树洞管理员审批 → 通过则代发为帖子。
-    status 取值：pending / approved / rejected。
+    status 取值：pending / in_review / approved / rejected。
     """
 
     conn.executescript(
@@ -483,6 +483,7 @@ def _ensure_tree_hole_tables(conn):
             ON tree_hole_submissions(post_id);
         """
     )
+    _add_column_if_missing(conn, "tree_hole_submissions", "in_review_at", "TIMESTAMP")
 
 
 def _ensure_poll_tables(conn):
@@ -2446,6 +2447,22 @@ def get_admin_user_ids():
         return [row["id"] for row in rows]
 
 
+def get_tree_hole_admin_user_ids():
+    """返回树洞管理员白名单中已经注册的用户 id。"""
+
+    with closing(get_db_connection()) as conn:
+        rows = conn.execute(
+            """
+            SELECT id
+            FROM users
+            WHERE student_no IN ({})
+            ORDER BY student_no ASC
+            """.format(",".join("?" for _ in TREE_HOLE_ADMIN_STUDENT_NOS)),
+            tuple(TREE_HOLE_ADMIN_STUDENT_NOS),
+        ).fetchall()
+        return [row["id"] for row in rows]
+
+
 def get_report_by_id(report_id):
     with closing(get_db_connection()) as conn:
         return conn.execute(
@@ -2572,42 +2589,51 @@ def get_reports_for_admin(status=None, limit=80):
 
 
 def mark_report_in_review(report_id, admin_id):
-    """管理员认领举报，避免多人不知道是谁在处理。"""
+    """原子认领一条待处理举报。"""
 
     if not is_admin(admin_id):
         raise PermissionError("只有管理员才能处理举报")
 
     with closing(get_db_connection()) as conn:
-        report = conn.execute(
-            "SELECT status, handler_admin_id FROM reports WHERE id = ?",
-            (report_id,),
-        ).fetchone()
-
-        if report is None:
-            raise ValueError("举报不存在")
-
-        if report["status"] not in ("pending", "in_review"):
-            return False
-
-        if report["status"] == "in_review" and report["handler_admin_id"] not in (None, admin_id):
-            return False
-
-        conn.execute(
+        cursor = conn.execute(
             """
             UPDATE reports
             SET status = 'in_review',
                 handler_admin_id = ?,
                 in_review_at = datetime('now', 'localtime')
-            WHERE id = ?
+            WHERE id = ? AND status = 'pending'
             """,
             (admin_id, report_id),
         )
         conn.commit()
-        return True
+        return cursor.rowcount == 1
+
+
+def release_report_review(report_id, admin_id):
+    """审核人主动放弃举报处理，恢复为待处理。"""
+
+    if not is_admin(admin_id):
+        raise PermissionError("只有管理员才能处理举报")
+
+    with closing(get_db_connection()) as conn:
+        cursor = conn.execute(
+            """
+            UPDATE reports
+            SET status = 'pending',
+                handler_admin_id = NULL,
+                in_review_at = NULL
+            WHERE id = ?
+              AND status = 'in_review'
+              AND handler_admin_id = ?
+            """,
+            (report_id, admin_id),
+        )
+        conn.commit()
+        return cursor.rowcount == 1
 
 
 def resolve_report(report_id, admin_id, resolution, admin_note=""):
-    """完成举报处理，返回处理前后的举报详情给上层发送通知。"""
+    """原子完成已被当前管理员认领的举报。"""
 
     if not is_admin(admin_id):
         raise PermissionError("只有管理员才能处理举报")
@@ -2616,15 +2642,7 @@ def resolve_report(report_id, admin_id, resolution, admin_note=""):
         raise ValueError("处理结果不正确")
 
     with closing(get_db_connection()) as conn:
-        report = get_report_by_id(report_id)
-
-        if report is None:
-            raise ValueError("举报不存在")
-
-        if report["status"] in ("deleted", "rejected"):
-            return False, report
-
-        conn.execute(
+        cursor = conn.execute(
             """
             UPDATE reports
             SET status = ?,
@@ -2633,6 +2651,8 @@ def resolve_report(report_id, admin_id, resolution, admin_note=""):
                 resolution = ?,
                 admin_note = ?
             WHERE id = ?
+              AND status = 'in_review'
+              AND handler_admin_id = ?
             """,
             (
                 resolution,
@@ -2640,11 +2660,33 @@ def resolve_report(report_id, admin_id, resolution, admin_note=""):
                 resolution,
                 str(admin_note or "").strip()[:300],
                 report_id,
+                admin_id,
             ),
         )
         conn.commit()
 
-    return True, get_report_by_id(report_id)
+    return cursor.rowcount == 1, get_report_by_id(report_id)
+
+
+def reopen_report_review(report_id, admin_id, resolution):
+    """删除被举报内容失败时，把本次处理恢复为审核中。"""
+
+    with closing(get_db_connection()) as conn:
+        cursor = conn.execute(
+            """
+            UPDATE reports
+            SET status = 'in_review',
+                handled_at = NULL,
+                resolution = '',
+                admin_note = ''
+            WHERE id = ?
+              AND status = ?
+              AND handler_admin_id = ?
+            """,
+            (report_id, resolution, admin_id),
+        )
+        conn.commit()
+        return cursor.rowcount == 1
 
 
 def create_notification(recipient_id, actor_id, notification_type, message, post_id=None, comment_id=None):
@@ -3519,24 +3561,35 @@ def get_tree_hole_submission(submission_id):
     with closing(get_db_connection()) as conn:
         return conn.execute(
             """
-            SELECT s.*, u.username AS submitter_username
+            SELECT
+                s.*,
+                u.username AS submitter_username,
+                reviewers.username AS reviewer_username
             FROM tree_hole_submissions s
             JOIN users u ON s.submitter_id = u.id
+            LEFT JOIN users AS reviewers ON s.reviewer_id = reviewers.id
             WHERE s.id = ?
             """,
             (submission_id,),
         ).fetchone()
 
 
-def list_pending_tree_hole_submissions(limit=50):
+def list_tree_hole_review_submissions(limit=50):
     with closing(get_db_connection()) as conn:
         return conn.execute(
             """
-            SELECT s.*, u.username AS submitter_username
+            SELECT
+                s.*,
+                u.username AS submitter_username,
+                reviewers.username AS reviewer_username
             FROM tree_hole_submissions s
             JOIN users u ON s.submitter_id = u.id
-            WHERE s.status = 'pending'
-            ORDER BY s.created_at ASC, s.id ASC
+            LEFT JOIN users AS reviewers ON s.reviewer_id = reviewers.id
+            WHERE s.status IN ('pending', 'in_review')
+            ORDER BY
+                CASE s.status WHEN 'in_review' THEN 0 ELSE 1 END,
+                s.created_at ASC,
+                s.id ASC
             LIMIT ?
             """,
             (int(limit),),
@@ -3588,32 +3641,82 @@ def is_tree_hole_post_submitter(post_id, user_id):
 
 def approve_tree_hole_submission(submission_id, reviewer_id, post_id):
     with closing(get_db_connection()) as conn:
-        conn.execute(
+        cursor = conn.execute(
             """
             UPDATE tree_hole_submissions
             SET status = 'approved',
                 reviewer_id = ?,
                 post_id = ?,
                 reviewed_at = datetime('now', 'localtime')
-            WHERE id = ? AND status = 'pending'
+            WHERE id = ?
+              AND status = 'in_review'
+              AND reviewer_id = ?
             """,
-            (reviewer_id, post_id, submission_id),
+            (reviewer_id, post_id, submission_id, reviewer_id),
         )
         conn.commit()
+        return cursor.rowcount == 1
 
 
 def reject_tree_hole_submission(submission_id, reviewer_id, reason):
     reason = str(reason or "").strip()[:500]
     with closing(get_db_connection()) as conn:
-        conn.execute(
+        cursor = conn.execute(
             """
             UPDATE tree_hole_submissions
             SET status = 'rejected',
                 reviewer_id = ?,
                 reject_reason = ?,
                 reviewed_at = datetime('now', 'localtime')
-            WHERE id = ? AND status = 'pending'
+            WHERE id = ?
+              AND status = 'in_review'
+              AND reviewer_id = ?
             """,
-            (reviewer_id, reason, submission_id),
+            (reviewer_id, reason, submission_id, reviewer_id),
         )
         conn.commit()
+        return cursor.rowcount == 1
+
+
+def begin_tree_hole_review(submission_id, reviewer_id):
+    """原子认领一条待审树洞投稿。"""
+
+    if not is_tree_hole_admin(reviewer_id):
+        raise PermissionError("只有树洞管理员可以审核投稿")
+
+    with closing(get_db_connection()) as conn:
+        cursor = conn.execute(
+            """
+            UPDATE tree_hole_submissions
+            SET status = 'in_review',
+                reviewer_id = ?,
+                in_review_at = datetime('now', 'localtime')
+            WHERE id = ? AND status = 'pending'
+            """,
+            (reviewer_id, submission_id),
+        )
+        conn.commit()
+        return cursor.rowcount == 1
+
+
+def release_tree_hole_review(submission_id, reviewer_id):
+    """审核人主动放弃树洞投稿审核，恢复为待审。"""
+
+    if not is_tree_hole_admin(reviewer_id):
+        raise PermissionError("只有树洞管理员可以审核投稿")
+
+    with closing(get_db_connection()) as conn:
+        cursor = conn.execute(
+            """
+            UPDATE tree_hole_submissions
+            SET status = 'pending',
+                reviewer_id = NULL,
+                in_review_at = NULL
+            WHERE id = ?
+              AND status = 'in_review'
+              AND reviewer_id = ?
+            """,
+            (submission_id, reviewer_id),
+        )
+        conn.commit()
+        return cursor.rowcount == 1

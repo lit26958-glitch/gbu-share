@@ -1141,6 +1141,35 @@
         box.classList.toggle("is-expanded", shouldOpen);
     };
 
+    function setupBackLinks() {
+        // 「← 返回」按钮（partials/back_link.html）：
+        // 服务端确认过同站 referrer 的链接带 data-back-history 标记，
+        // 点击改走浏览器真实历史 history.back()，而不是跳 href。
+        // 多级导航（A→B→C→D）后每页的 Referer 都指向上一页，
+        // 纯 referrer 链接会让「返回」在相邻两页间来回跳（循环 bug）；
+        // 浏览器历史是"每按一次弹一格"的真栈，天然不会循环。
+        // 没带标记的兜底链接（无 referrer / 外站来 / 命中 ignore 列表）
+        // 保持普通跳转，永远不经过这里，也就不会跳出站。
+        document.addEventListener("click", function (event) {
+            if (
+                event.defaultPrevented
+                || event.metaKey || event.ctrlKey
+                || event.shiftKey || event.altKey
+            ) {
+                return; // 新标签打开等组合键走原生 href
+            }
+
+            const link = event.target.closest("a.back-link[data-back-history]");
+
+            if (!link) {
+                return;
+            }
+
+            event.preventDefault();
+            history.back();
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", function () {
         ensureCyberBackdrop();
         markMotionReady();
@@ -1158,5 +1187,6 @@
         setupAjaxInteractions();
         setupMentionPicker();
         setupSubmitLoading();
+        setupBackLinks();
     });
 })();

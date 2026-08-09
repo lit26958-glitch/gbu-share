@@ -1371,6 +1371,69 @@ def test_normal_comment_does_not_trigger_bot():
         f"没 @ bot 时不应触发，实际 bot 评论数从 {len(bot_comments_before)} 变成 {len(bot_comments_after)}"
 
 
+# ---- 9.5 「← 返回」按钮：多级导航防循环（COLLAB_NOTES §7.1） -------------
+# 回归背景：href 由服务端按 Referer 决定，但 Referer 每次导航都会刷新，
+# 多级导航 A→B→C→D 后在 C 点「返回」→ D，D 的 referrer 又变成 C → 死循环。
+# 修复：命中同站 referrer 的链接带 data-back-history 标记，由
+# static/site.js 的 setupBackLinks() 拦截点击改走 history.back()（真栈）。
+# 下面断言的是服务端契约：什么时候带标记、什么时候走纯兜底链接。
+
+BACK_LINK_MARK = b"data-back-history"
+
+
+def _back_link_href(resp):
+    """从页面里抽出 back-link 的 href，供断言 referrer / 兜底取值。"""
+    m = re.search(rb'<a href="([^"]*)"\s+class="back-link"', resp.data)
+    assert m, "页面里应有 back-link 按钮"
+    return m.group(1).decode()
+
+
+def test_back_link_same_site_referrer_gets_history_marker():
+    """同站 referrer → 链接带 data-back-history，文案是「← 返回」。"""
+    pid = _make_post_for_anon_tests()
+    client = make_client()
+    resp = client.get(f"/post/{pid}", headers={"Referer": "/"})
+    assert resp.status_code == 200
+    assert BACK_LINK_MARK in resp.data, "同站 referrer 必须带 data-back-history 标记"
+    assert _back_link_href(resp) == "/"
+    assert "← 返回首页" not in resp.data.decode("utf-8"), \
+        "命中 referrer 时文案应是「← 返回」而不是兜底文案"
+
+
+def test_back_link_without_referrer_falls_back_to_default():
+    """无 referrer（直接进入）→ 不带标记，href 走兜底默认（首页）。"""
+    pid = _make_post_for_anon_tests()
+    client = make_client()
+    resp = client.get(f"/post/{pid}")
+    assert resp.status_code == 200
+    assert BACK_LINK_MARK not in resp.data, "无 referrer 时不应走 history.back()"
+    assert _back_link_href(resp) == "/"
+    assert "← 返回首页" in resp.data.decode("utf-8"), \
+        "兜底文案应提示用户实际跳到哪"
+
+
+def test_back_link_edit_page_referrer_still_ignored():
+    """详情页的 referrer 是编辑页 → 仍按老规则屏蔽，走兜底（防编辑死循环）。"""
+    pid = _make_post_for_anon_tests()
+    client = make_client()
+    resp = client.get(f"/post/{pid}", headers={"Referer": f"/post/{pid}/edit"})
+    assert resp.status_code == 200
+    assert BACK_LINK_MARK not in resp.data
+    assert _back_link_href(resp) == "/"
+
+
+def test_back_link_multi_page_chain_keeps_history_marker():
+    """多级导航链（首页→帖子→用户主页→关注列表）中间层的 referrer
+    是另一站内页 → 必须带标记走 history.back()，不能退回纯链接跳转。"""
+    pid = _make_post_for_anon_tests()
+    uid = db.get_user_by_student_no(USER_A)["id"]
+    client = make_client()
+    resp = client.get(f"/user/{uid}/following", headers={"Referer": f"/user/{uid}"})
+    assert resp.status_code == 200
+    assert BACK_LINK_MARK in resp.data, "链中间层带同站 referrer 时必须有标记"
+    assert _back_link_href(resp) == f"/user/{uid}"
+
+
 # ----------------------------------------------------------------------
 # 3.x) AI 上下文可视范围（回归测试）
 #   两个曾经的漏洞：
@@ -1538,6 +1601,11 @@ TEST_FUNCTIONS = [
     ("bot: 评论 @小浪 → bot 自动落库一条回复", test_at_bot_triggers_reply),
     ("bot: @小浪 是同步阻塞 → 不发通知", test_at_bot_does_not_send_notification),
     ("bot: 没 @ 的普通评论 → 不触发 bot", test_normal_comment_does_not_trigger_bot),
+    # 「← 返回」按钮多级导航防循环（COLLAB_NOTES §7.1）
+    ("返回: 同站 referrer → 带 data-back-history 标记", test_back_link_same_site_referrer_gets_history_marker),
+    ("返回: 无 referrer → 走兜底链接", test_back_link_without_referrer_falls_back_to_default),
+    ("返回: 编辑页 referrer 仍被屏蔽（防编辑循环）", test_back_link_edit_page_referrer_still_ignored),
+    ("返回: 多级导航链中间层保留 history 标记", test_back_link_multi_page_chain_keeps_history_marker),
     # AI 上下文可视范围（回归）
     ("AI 上下文不含私聊评论（当前帖 + 全站检索）", test_ai_context_excludes_private_comments),
     ("AI 上下文脱敏树洞投稿人真实昵称", test_ai_context_masks_tree_hole_submitter_identity),

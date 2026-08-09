@@ -80,6 +80,13 @@ node --check static/site.js
 
 禁止事项：
 - 不要再写 `<a href="javascript:history.back()">`，referrer 不可用时 JS 兜底会跳出站。
+- 不要把 `data-back-history` 标记删掉或改成直接跳 href：
+  命中同站 referrer 时 `static/site.js` 的 `setupBackLinks()` 会拦截点击改走
+  `history.back()`（浏览器历史是"每按一次弹一格"的真栈）。这是修多级导航
+  A→B→C→D 后「返回」在相邻两页间来回跳的循环 bug 的关键——
+  纯 referrer 链接每次导航 Referer 都刷新，C 的「返回」→ D 后，
+  D 的 referrer 又变成 C，永远回不到 A。href 仍是真实 URL，
+  无 JS / 中键新开标签时退化为普通跳转；无标记的兜底链接不受影响。
 - 不要再用 `.back-btn` 这个老 class 表示「返回」。
   「真正的返回」走 `.back-link`，「跳到另一个页面的导航」走 `.nav-link-btn`
   （视觉上带 → 箭头，和返回按钮一眼能分开）。`.back-btn` 已无残留，新代码也不要写。

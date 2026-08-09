@@ -15,11 +15,16 @@
     - hit_referrer 为 False → 文案显示 ← 返回 {{ label }}
                               （referrer 丢失或不可信，告诉用户实际跳到哪）
 
-    后端 helper：app.py 的 resolve_back_target()。
+    防循环：hit_referrer 为 True 时额外带 data-back-history 标记，
+    static/site.js 的 setupBackLinks() 会拦截点击改走 history.back()——
+    浏览器历史是"每按一次弹一格"的真栈，多级导航（A→B→C→D）后
+    不会像纯 referrer 链接那样在相邻两页间来回跳。href 仍是真实 URL，
+    无 JS / 中键新开标签时退化为普通跳转，不会失效。
 #}
 {% if back_link %}
     <a href="{{ back_link.href }}"
        class="back-link"
+       {% if back_link.hit_referrer %}data-back-history{% endif %}
        title="{{ '返回上一页：' ~ back_link.href if back_link.hit_referrer else '返回 ' ~ back_link.label }}">
         {% if back_link.hit_referrer %}
             ← 返回

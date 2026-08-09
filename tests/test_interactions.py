@@ -216,6 +216,7 @@ def test_admin_flag_only_for_admin_sno():
 ADMIN3 = "25100083"  # 站点管理员 3：邀请码注册用
 ADMIN4 = "25100084"  # 站点管理员 4：错配测试用
 TH_ADMIN1 = "25100087"  # 树洞管理员：邀请码注册用
+TH_ADMIN2 = "25100088"  # 第二名树洞管理员：并发审核测试用
 
 
 def test_register_admin_without_invite_fails():
@@ -290,6 +291,23 @@ def test_used_invite_cannot_be_reused():
     resp = _register_with_invite(client, ADMIN4, "管理员4", invite_code=used_code)
     assert resp.status_code == 200, "重复使用应失败"
     assert db.get_user_by_student_no(ADMIN4) is None
+
+
+def test_register_tree_hole_admin_with_invite_succeeds():
+    """树洞管理员凭正确邀请码注册后，能被角色查询准确识别。"""
+    admin1_id = db.get_user_by_student_no(ADMIN1)["id"]
+    code = db.create_admin_invite_code(admin1_id, db.INVITE_ROLE_TREE_HOLE_ADMIN)
+    client = make_client()
+    resp = _register_with_invite(client, TH_ADMIN1, "树洞管理员1", invite_code=code)
+    assert resp.status_code in (302, 303), "树洞管理员注册应成功"
+    tree_admin = db.get_user_by_student_no(TH_ADMIN1)
+    assert tree_admin is not None and db.is_tree_hole_admin(tree_admin["id"]), \
+        "注册后的账号应具有树洞管理员身份"
+
+    code = db.create_admin_invite_code(admin1_id, db.INVITE_ROLE_TREE_HOLE_ADMIN)
+    second_client = make_client()
+    second = _register_with_invite(second_client, TH_ADMIN2, "树洞管理员2", invite_code=code)
+    assert second.status_code in (302, 303), "第二名树洞管理员注册应成功"
 
 
 # ---- 2. 发帖 / 评论 / 回复 / 通知 ----------------------------------------
@@ -590,6 +608,21 @@ def test_user_report_post():
             f"管理员 {sno} 没收到 admin_report_pending"
 
 
+def test_report_pending_notification_opens_admin_center():
+    """站点管理员点开举报待处理通知，必须进入举报处理中心。"""
+    admin_id = db.get_user_by_student_no(ADMIN1)["id"]
+    note = next(
+        n for n in db.get_notifications_by_user(admin_id, limit=80)
+        if n["type"] == "admin_report_pending"
+    )
+    client = make_client()
+    login(client, ADMIN1)
+    resp = client.get(f"/notifications/{note['id']}", follow_redirects=False)
+    assert resp.status_code in (302, 303)
+    assert resp.headers.get("Location", "").endswith("/admin/notifications"), \
+        f"举报待处理通知应跳管理员中心，实际 {resp.headers.get('Location')!r}"
+
+
 def test_admin_claim_report():
     client = make_client()
     login(client, ADMIN1)
@@ -604,6 +637,16 @@ def test_admin_claim_report():
     assert report["status"] == "in_review", f"claim 后应为 in_review，实际 {report['status']}"
     admin1_id = db.get_user_by_student_no(ADMIN1)["id"]
     assert report["handler_admin_id"] == admin1_id
+
+
+def test_other_admin_cannot_claim_report():
+    """第二名管理员提交旧页面时，数据库只能保留最先认领者。"""
+    client = make_client()
+    login(client, ADMIN2)
+    response = post_form(client, f"/admin/report/{REPORT_ID}/claim", {}, ref="/admin/notifications", follow_redirects=True)
+    assert "此内容已在审核中" in response.data.decode("utf-8")
+    report = db.get_report_by_id(REPORT_ID)
+    assert report["handler_admin_id"] == db.get_user_by_student_no(ADMIN1)["id"]
 
 
 def test_other_admin_cannot_resolve():
@@ -653,6 +696,44 @@ def test_admin_resolve_reject():
         "其他管理员没收到 admin_report_resolved"
 
 
+def test_report_result_notifications_open_correct_pages():
+    """举报处理完成后的三类收件人都能从通知进入对应页面。"""
+    cases = [
+        (USER_B, "report_result", f"/post/{POST_ID}"),
+        (USER_A, "report_target_result", f"/post/{POST_ID}"),
+        (ADMIN2, "admin_report_resolved", "/admin/notifications"),
+    ]
+    for student_no, notification_type, expected_location in cases:
+        user_id = db.get_user_by_student_no(student_no)["id"]
+        note = next(
+            n for n in db.get_notifications_by_user(user_id, limit=80)
+            if n["type"] == notification_type
+        )
+        client = make_client()
+        login(client, student_no)
+        resp = client.get(f"/notifications/{note['id']}", follow_redirects=False)
+        assert resp.status_code in (302, 303)
+        assert resp.headers.get("Location", "").endswith(expected_location), \
+            f"{notification_type} 应跳 {expected_location}，实际 {resp.headers.get('Location')!r}"
+
+
+def test_report_review_can_be_released():
+    """审核人放弃后，另一位管理员可以重新认领举报。"""
+    author_id = db.get_user_by_student_no(USER_A)["id"]
+    reporter_id = db.get_user_by_student_no(USER_B)["id"]
+    first_admin_id = db.get_user_by_student_no(ADMIN1)["id"]
+    second_admin_id = db.get_user_by_student_no(ADMIN2)["id"]
+    post_id = db.create_post(author_id, "审核释放测试", "用于验证举报审核释放", ["校园生活"])
+    report_id = db.create_report("post", post_id, reporter_id, "测试审核释放")
+    assert db.mark_report_in_review(report_id, first_admin_id)
+    assert db.release_report_review(report_id, first_admin_id)
+    assert db.mark_report_in_review(report_id, second_admin_id)
+    report = db.get_report_by_id(report_id)
+    assert report["status"] == "in_review" and report["handler_admin_id"] == second_admin_id
+    assert db.release_report_review(report_id, second_admin_id)
+    db.delete_post(post_id)
+
+
 def test_admin_resolve_delete():
     """再开一个举报，这次走删除分支。"""
     # 用户 B 再次举报
@@ -679,6 +760,151 @@ def test_admin_resolve_delete():
     assert report["status"] == "deleted", f"实际 {report['status']}"
     # 帖子应被真删除
     assert db.get_post_by_id(POST_ID) is None, "帖子应被删除"
+
+
+# ---- 4.5 树洞投稿审核通知 ----------------------------------------------
+
+def _latest_tree_hole_submission(submitter_id, content):
+    rows = db.list_my_tree_hole_submissions(submitter_id, limit=20)
+    submission = next((row for row in rows if row["content"] == content), None)
+    assert submission is not None, f"未找到树洞投稿：{content!r}"
+    return submission
+
+
+def _open_notification_as(student_no, notification_type):
+    user_id = db.get_user_by_student_no(student_no)["id"]
+    note = next(
+        n for n in db.get_notifications_by_user(user_id, limit=80)
+        if n["type"] == notification_type
+    )
+    client = make_client()
+    login(client, student_no)
+    response = client.get(f"/notifications/{note['id']}", follow_redirects=False)
+    assert response.status_code in (302, 303)
+    return response
+
+
+def test_tree_hole_submission_notifies_tree_hole_admins():
+    """投稿入库后，所有已注册树洞管理员都应收到待审通知。"""
+    content = "通知测试：请树洞管理员审核这条投稿。"
+    client = make_client()
+    login(client, USER_A)
+    response = post_form(
+        client,
+        "/tree-hole/submit",
+        {"content": content, "is_anonymous": "1"},
+        ref="/tree-hole/submit",
+    )
+    assert response.status_code in (302, 303)
+
+    submitter_id = db.get_user_by_student_no(USER_A)["id"]
+    submission = _latest_tree_hole_submission(submitter_id, content)
+    assert submission["status"] == "pending"
+
+    for admin_id in db.get_tree_hole_admin_user_ids():
+        notes = db.get_notifications_by_user(admin_id, limit=80)
+        assert any(n["type"] == "tree_hole_pending" for n in notes), \
+            f"树洞管理员 {admin_id} 没收到待审通知"
+
+    response = _open_notification_as(TH_ADMIN1, "tree_hole_pending")
+    assert response.headers.get("Location", "").endswith("/admin/tree-hole"), \
+        f"树洞待审通知应跳审核队列，实际 {response.headers.get('Location')!r}"
+
+
+def test_tree_hole_review_claim_is_exclusive_and_can_be_released():
+    """树洞投稿只能由第一位认领者审核，认领者可主动放弃。"""
+    content = "并发审核测试：树洞投稿只能被一位管理员认领。"
+    submitter = make_client()
+    login(submitter, USER_B)
+    post_form(submitter, "/tree-hole/submit", {"content": content, "is_anonymous": "1"}, ref="/tree-hole/submit")
+    submission = _latest_tree_hole_submission(db.get_user_by_student_no(USER_B)["id"], content)
+
+    first = make_client()
+    login(first, TH_ADMIN1)
+    post_form(first, f"/admin/tree-hole/{submission['id']}/claim", {}, ref="/admin/tree-hole")
+
+    second = make_client()
+    login(second, TH_ADMIN2)
+    response = post_form(second, f"/admin/tree-hole/{submission['id']}/claim", {}, ref="/admin/tree-hole", follow_redirects=True)
+    body = response.data.decode("utf-8")
+    assert "此内容已在审核中" in body and "树洞管理员1" in body
+    locked = db.get_tree_hole_submission(submission["id"])
+    assert locked["status"] == "in_review"
+    assert locked["reviewer_id"] == db.get_user_by_student_no(TH_ADMIN1)["id"]
+
+    post_form(first, f"/admin/tree-hole/{submission['id']}/release", {}, ref="/admin/tree-hole")
+    released = db.get_tree_hole_submission(submission["id"])
+    assert released["status"] == "pending" and released["reviewer_id"] is None
+
+    post_form(second, f"/admin/tree-hole/{submission['id']}/claim", {}, ref="/admin/tree-hole")
+    reassigned = db.get_tree_hole_submission(submission["id"])
+    assert reassigned["reviewer_id"] == db.get_user_by_student_no(TH_ADMIN2)["id"]
+    post_form(second, f"/admin/tree-hole/{submission['id']}/release", {}, ref="/admin/tree-hole")
+
+
+def test_tree_hole_approval_notifies_submitter():
+    """树洞审核通过后，投稿人收到通知并可直达发布后的帖子。"""
+    content = "通知测试：这条树洞投稿应被通过。"
+    submitter = make_client()
+    login(submitter, USER_B)
+    post_form(
+        submitter,
+        "/tree-hole/submit",
+        {"content": content, "is_anonymous": "1"},
+        ref="/tree-hole/submit",
+    )
+    submitter_id = db.get_user_by_student_no(USER_B)["id"]
+    submission = _latest_tree_hole_submission(submitter_id, content)
+
+    reviewer = make_client()
+    login(reviewer, TH_ADMIN1)
+    post_form(reviewer, f"/admin/tree-hole/{submission['id']}/claim", {}, ref="/admin/tree-hole")
+    response = post_form(
+        reviewer,
+        f"/admin/tree-hole/{submission['id']}/approve",
+        {},
+        ref="/admin/tree-hole",
+    )
+    assert response.status_code in (302, 303)
+
+    approved = db.get_tree_hole_submission(submission["id"])
+    assert approved["status"] == "approved" and approved["post_id"], \
+        "审批通过应更新投稿状态并创建树洞帖子"
+    response = _open_notification_as(USER_B, "tree_hole_approved")
+    assert response.headers.get("Location", "").endswith(f"/post/{approved['post_id']}"), \
+        f"通过通知应跳发布后的帖子，实际 {response.headers.get('Location')!r}"
+
+
+def test_tree_hole_rejection_notifies_submitter_and_opens_my_submissions():
+    """树洞审核驳回后，投稿人收到通知并能回到自己的投稿记录。"""
+    content = "通知测试：这条树洞投稿应被驳回。"
+    submitter = make_client()
+    login(submitter, USER_A)
+    post_form(
+        submitter,
+        "/tree-hole/submit",
+        {"content": content, "is_anonymous": "1"},
+        ref="/tree-hole/submit",
+    )
+    submitter_id = db.get_user_by_student_no(USER_A)["id"]
+    submission = _latest_tree_hole_submission(submitter_id, content)
+
+    reviewer = make_client()
+    login(reviewer, TH_ADMIN1)
+    post_form(reviewer, f"/admin/tree-hole/{submission['id']}/claim", {}, ref="/admin/tree-hole")
+    response = post_form(
+        reviewer,
+        f"/admin/tree-hole/{submission['id']}/reject",
+        {"reject_reason": "通知测试用驳回理由"},
+        ref="/admin/tree-hole",
+    )
+    assert response.status_code in (302, 303)
+    rejected = db.get_tree_hole_submission(submission["id"])
+    assert rejected["status"] == "rejected"
+
+    response = _open_notification_as(USER_A, "tree_hole_rejected")
+    assert response.headers.get("Location", "").endswith("/tree-hole/my"), \
+        f"驳回通知应跳我的投稿，实际 {response.headers.get('Location')!r}"
 
 
 # ---- 5. 公告 ------------------------------------------------------------
@@ -1548,6 +1774,7 @@ TEST_FUNCTIONS = [
     ("site_admin 码用在 86-90 段 → 拒绝且不消费码", test_register_admin_with_role_mismatched_invite_fails),
     ("正确邀请码 → 注册成功且 is_admin=True", test_register_admin_with_invite_succeeds_and_is_admin),
     ("已用邀请码不能再用", test_used_invite_cannot_be_reused),
+    ("树洞管理员邀请码 → 注册成功且角色正确", test_register_tree_hole_admin_with_invite_succeeds),
     # 发帖、评论、回复
     ("普通用户 A 发帖", test_create_post),
     ("用户 B 评论 A 帖 → A 收到通知", test_comment_by_other_user_notifies_author),
@@ -1564,10 +1791,19 @@ TEST_FUNCTIONS = [
     ("匿名树洞贴一律不能编辑", test_edit_anonymous_post_is_rejected),
     # 举报与处理
     ("B 举报 A 帖 → 所有管理员收到 pending 通知", test_user_report_post),
+    ("举报待处理通知 → 管理员处理中心", test_report_pending_notification_opens_admin_center),
     ("管理员 1 认领举报", test_admin_claim_report),
+    ("举报并发认领 → 后到管理员收到审核中提示", test_other_admin_cannot_claim_report),
     ("管理员 2 抢占被拒绝", test_other_admin_cannot_resolve),
     ("管理员 1 驳回举报 → 三方通知", test_admin_resolve_reject),
+    ("举报处理结果通知 → 对应页面", test_report_result_notifications_open_correct_pages),
+    ("举报审核人放弃 → 其他管理员可重新认领", test_report_review_can_be_released),
     ("管理员 1 删除举报内容", test_admin_resolve_delete),
+    # 树洞投稿审核通知
+    ("投稿树洞 → 树洞管理员收到待审通知", test_tree_hole_submission_notifies_tree_hole_admins),
+    ("树洞并发认领 → 后到管理员提示并可在释放后接手", test_tree_hole_review_claim_is_exclusive_and_can_be_released),
+    ("树洞通过 → 投稿人收到帖子通知", test_tree_hole_approval_notifies_submitter),
+    ("树洞驳回 → 投稿人收到我的投稿通知", test_tree_hole_rejection_notifies_submitter_and_opens_my_submissions),
     # 公告
     ("管理员发布公告", test_admin_creates_announcement),
     ("普通用户无法发布公告", test_regular_user_cannot_create_announcement),

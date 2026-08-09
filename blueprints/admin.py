@@ -197,8 +197,30 @@ def claim_report(report_id):
         flash("已标记为由你处理中")
     else:
         report = row_to_dict(db.get_report_by_id(report_id))
-        handler = report.get("handler_admin_name") or "其他管理员"
-        flash(f"该举报已经由 {handler} 处理或正在处理")
+        if report.get("status") == "in_review":
+            handler = report.get("handler_admin_name") or "其他管理员"
+            flash(f"此内容已在审核中，管理员：{handler}")
+        else:
+            flash("举报不存在或已被处理")
+
+    return redirect(url_for("admin.notifications"))
+
+
+@bp.route("/admin/report/<int:report_id>/release", methods=["POST"])
+def release_report(report_id):
+    """审核人主动放弃举报处理，让其他管理员可以继续审核。"""
+
+    if not session.get("user_id"):
+        return redirect(url_for("auth.login"))
+
+    if not db.is_admin(session.get("user_id")):
+        flash("只有管理员可以处理举报")
+        return redirect(url_for("core.index"))
+
+    if db.release_report_review(report_id, session["user_id"]):
+        flash("已放弃审核，该举报恢复为待处理")
+    else:
+        flash("该举报已不在你的审核中")
 
     return redirect(url_for("admin.notifications"))
 
@@ -223,21 +245,29 @@ def resolve_report(report_id):
         flash("举报不存在")
         return redirect(url_for("admin.notifications"))
 
-    if report_before.get("status") in ("deleted", "rejected"):
-        handler = report_before.get("handler_admin_name") or "其他管理员"
-        flash(f"该举报已经由 {handler} 处理完成")
-        return redirect(url_for("admin.notifications"))
-
     if (
-        report_before.get("status") == "in_review"
-        and report_before.get("handler_admin_id")
-        and report_before.get("handler_admin_id") != session["user_id"]
+        report_before.get("status") != "in_review"
+        or report_before.get("handler_admin_id") != session["user_id"]
     ):
         handler = report_before.get("handler_admin_name") or "其他管理员"
-        flash(f"该举报正在由 {handler} 处理，请勿重复操作")
+        if report_before.get("status") == "in_review":
+            flash(f"此内容已在审核中，管理员：{handler}")
+        else:
+            flash("请先开始审核，再提交处理结果")
         return redirect(url_for("admin.notifications"))
 
     try:
+        resolved, report_after = db.resolve_report(
+            report_id,
+            session["user_id"],
+            resolution,
+            admin_note,
+        )
+        if not resolved:
+            handler = row_to_dict(report_after).get("handler_admin_name") or "其他管理员"
+            flash(f"此内容已在审核中，管理员：{handler}")
+            return redirect(url_for("admin.notifications"))
+
         if resolution == "deleted":
             if report_before.get("target_type") == "post":
                 image_paths, attachment_path = collect_post_asset_paths(report_before.get("target_id"))
@@ -250,20 +280,10 @@ def resolve_report(report_id):
                 image_paths = collect_comment_asset_paths(report_before.get("target_id"))
                 db.delete_comment(report_before.get("target_id"))
                 cleanup_uploaded_assets(image_paths)
-
-        resolved, report_after = db.resolve_report(
-            report_id,
-            session["user_id"],
-            resolution,
-            admin_note,
-        )
-    except (ValueError, PermissionError) as error:
-        flash(str(error))
-        return redirect(url_for("admin.notifications"))
-
-    if not resolved:
-        handler = row_to_dict(report_after).get("handler_admin_name") or "其他管理员"
-        flash(f"该举报已经由 {handler} 处理完成")
+    except Exception:  # noqa: BLE001 - 数据删除失败时必须把审核状态交还给处理人
+        if 'resolved' in locals() and resolved:
+            db.reopen_report_review(report_id, session["user_id"], resolution)
+        flash("处理失败，该举报仍处于你的审核中")
         return redirect(url_for("admin.notifications"))
 
     admin_name = notification_actor_name()

@@ -5656,6 +5656,7 @@ button:disabled {
 }
 
 .th-status-pending  { background: rgba(125, 107, 255, 0.12); color: #5a4ad6; border-color: rgba(125, 107, 255, 0.3); }
+.th-status-in-review { background: rgba(255, 177, 64, 0.15); color: #a15c00; border-color: rgba(255, 177, 64, 0.34); }
 .th-status-approved { background: rgba(52, 195, 143, 0.14); color: #1f8d62; border-color: rgba(52, 195, 143, 0.32); }
 .th-status-rejected { background: rgba(247, 110, 140, 0.14); color: #c63255; border-color: rgba(247, 110, 140, 0.32); }
 .th-status-anon     { background: rgba(125, 107, 255, 0.14); color: #5a4ad6; border-color: rgba(125, 107, 255, 0.32); }
@@ -5663,6 +5664,7 @@ button:disabled {
 
 .th-sub-time     { color: #8a979c; }
 .th-sub-submitter { margin-left: auto; }
+.th-sub-reviewer { color: #8a6b3d; font-weight: 700; }
 
 .th-sub-content {
     white-space: pre-wrap;

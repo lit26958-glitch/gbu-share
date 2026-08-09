@@ -339,11 +339,18 @@ NOTIFICATION_COLLAPSE_THRESHOLD = 3
 def _notification_view_url(item):
     """决定单条通知点进去之后跳到哪里。
 
-    举报类通知一律跳管理员中心；带 post_id 的跳帖子详情；其它兜底回首页。
+    举报类通知跳管理员中心；树洞待审跳树洞审核队列；被驳回的投稿回「我的投稿」。
+    带 post_id 的跳帖子详情；其它兜底回首页。
     """
 
-    if str(item.get("type", "")).startswith("admin_report"):
+    notification_type = str(item.get("type", ""))
+
+    if notification_type.startswith("admin_report"):
         return url_for("admin.notifications")
+    if notification_type == "tree_hole_pending":
+        return url_for("tree_hole.admin")
+    if notification_type == "tree_hole_rejected":
+        return url_for("tree_hole.my")
     if item.get("post_id"):
         return url_for("posts.detail", post_id=item["post_id"])
     return "/"

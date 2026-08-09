@@ -36,6 +36,9 @@ node --check static/site.js
   - 其他管理员：告知该举报已经由某位管理员处理完成。
 - 删除内容前要先收集图片和附件路径，删除数据库记录后再清理文件，避免留下无效上传文件。
 
+- 认领必须是原子的 `pending → in_review` 状态转换：最先认领者独占审核权，其他管理员看到?审核中｜管理员：XXX?并收到站内提示?此内容已在审核中?。
+- 审核人可主动?放弃审核?，内容恢复 `pending`；不设自动超时。
+
 ## 4. 浏览量规则
 
 - 帖子详情页刷新不能增加浏览量。
@@ -48,7 +51,11 @@ node --check static/site.js
 - 普通用户通知中心是 `/notifications`。
 - 管理员专用处理中心是 `/admin/notifications`。
 - 管理员收到举报相关通知时，通知链接应跳到 `/admin/notifications`，不是普通帖子详情页。
+- 举报闭环：发起举报时通知所有已注册站点管理员；处理完成后通知举报人、被举报内容作者和其余站点管理员。
+- 树洞闭环：用户投稿时通知所有已注册树洞管理员；审批通过时通知投稿人并跳到发布后的帖子，驳回时通知投稿人并跳到 `/tree-hole/my`。
 - 新增通知时使用 `db.create_notification()`，不要直接写 `notifications` 表。
+
+- 树洞审核同样先原子认领：`pending → in_review`，只有认领者能通过、驳回或放弃审核。
 
 ## 6. AI 问答功能
 
@@ -259,7 +266,7 @@ GBU_campus_notes/
 │   ├── csrf.py             ← get_csrf_token / csrf_field
 │   ├── uploads.py          ← 全部 save_/delete_/cleanup_/collect_ 系列 + 文件名校验
 │   ├── avatars.py          ← 头像路径解析 + 自动头像 SVG
-│   ├── notifications.py    ← notify_post_owner / notify_comment_owner / notify_admins
+│   ├── notifications.py    ← notify_post_owner / notify_comment_owner / notify_admins / notify_tree_hole_admins
 │   ├── anonymity.py        ← 匿名树洞脱敏 mask_post_for_view / mask_comment_for_view
 │   ├── hot_strip.py        ← 首页热门栏算法 build_hot_strip / mask_hot_strip_sections
 │   ├── back_link.py        ← 主体「返回」按钮 BACK_LINK_DEFAULTS + inject_back_link

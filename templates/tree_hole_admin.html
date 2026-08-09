@@ -49,8 +49,8 @@
         {% include "partials/back_link.html" %}
 
         <div class="page-header-row">
-            <h1>🌳 待审树洞投稿</h1>
-            <span class="th-pending-count">{{ submissions | length }} 条等待审核</span>
+            <h1>🌳 树洞审核队列</h1>
+            <span class="th-pending-count">{{ submissions | length }} 条待处理或审核中</span>
         </div>
 
         {% with messages = get_flashed_messages() %}
@@ -64,10 +64,14 @@
         {% if submissions %}
             <div class="th-sub-list">
                 {% for sub in submissions %}
-                    <article class="th-sub-card th-sub-pending">
+                    <article class="th-sub-card th-sub-{{ sub.status }}">
 
                         <div class="th-sub-head">
-                            <span class="th-status-badge th-status-pending">⏳ 待审 #{{ sub.id }}</span>
+                            {% if sub.status == "pending" %}
+                                <span class="th-status-badge th-status-pending">⏳ 待审 #{{ sub.id }}</span>
+                            {% else %}
+                                <span class="th-status-badge th-status-in-review">🔎 审核中 #{{ sub.id }}</span>
+                            {% endif %}
                             <span class="th-sub-time">{{ sub.created_at }}</span>
                             {% if sub.is_anonymous %}
                                 <span class="th-status-badge th-status-anon">🌳 匿名投稿</span>
@@ -77,6 +81,9 @@
                             <span class="th-sub-submitter">
                                 投稿人：<a href="/user/{{ sub.submitter_id }}">{{ sub.submitter_username }}</a>
                             </span>
+                            {% if sub.status == "in_review" %}
+                                <span class="th-sub-reviewer">管理员：{{ sub.reviewer_username }}</span>
+                            {% endif %}
                         </div>
 
                         <div class="th-sub-content">{{ sub.content }}</div>
@@ -92,6 +99,14 @@
                         {% endif %}
 
                         <div class="th-sub-actions">
+                            {% if sub.status == "pending" %}
+                                <form method="POST"
+                                      action="/admin/tree-hole/{{ sub.id }}/claim"
+                                      class="inline-action-form">
+                                    {{ csrf_field() }}
+                                    <button type="submit" class="action-btn">开始审核</button>
+                                </form>
+                            {% elif sub.is_current_reviewer %}
                             <form method="POST"
                                   action="/admin/tree-hole/{{ sub.id }}/approve"
                                   class="inline-action-form"
@@ -114,6 +129,15 @@
                                     <button type="submit" class="delete-btn">确认拒绝</button>
                                 </form>
                             </details>
+                            <form method="POST"
+                                  action="/admin/tree-hole/{{ sub.id }}/release"
+                                  class="inline-action-form">
+                                {{ csrf_field() }}
+                                <button type="submit" class="small-btn">放弃审核</button>
+                            </form>
+                            {% else %}
+                                <div class="admin-report-locked">审核中｜管理员：{{ sub.reviewer_username }}</div>
+                            {% endif %}
                         </div>
 
                     </article>

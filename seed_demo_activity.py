@@ -948,6 +948,7 @@ def seed_tree_holes():
         )
 
         # 3. 审批通过、回填 post_id
+        db.begin_tree_hole_review(sub_id, reviewer_id)
         db.approve_tree_hole_submission(sub_id, reviewer_id, post_id)
 
         # 4. 通知投稿人（复刻 blueprint 行为）

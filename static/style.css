@@ -6989,3 +6989,78 @@ select:focus-visible {
         line-height: 1.35;
     }
 }
+
+
+/* Mobile post feed: keep the image-first masonry layout in two compact columns. */
+@media (max-width: 640px) {
+    .post-list--masonry {
+        column-count: 2;
+        column-gap: 8px;
+        margin-top: 12px;
+    }
+
+    .forum-card {
+        margin-bottom: 8px;
+        border-radius: 12px;
+    }
+
+    .forum-card-cover img {
+        max-height: 340px;
+    }
+
+    .forum-card-body {
+        gap: 5px;
+        padding: 10px 10px 11px;
+    }
+
+    .forum-card-title,
+    .forum-card--text .forum-card-title {
+        display: -webkit-box;
+        overflow: hidden;
+        font-size: 14px;
+        line-height: 1.42;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+    }
+
+    .forum-card-excerpt,
+    .forum-card--text .forum-card-excerpt {
+        font-size: 12px;
+        line-height: 1.45;
+        -webkit-line-clamp: 2;
+    }
+
+    .forum-card-badges {
+        gap: 3px;
+    }
+
+    .forum-card-badges .topic-chip,
+    .forum-card-badges .post-feature-badge {
+        max-width: 100%;
+        padding: 2px 6px;
+        overflow: hidden;
+        font-size: 10px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .forum-card-footer {
+        gap: 6px;
+        padding-top: 7px;
+    }
+
+    .forum-card-author {
+        gap: 5px;
+        font-size: 11px;
+    }
+
+    .forum-card-avatar {
+        width: 22px !important;
+        height: 22px !important;
+    }
+
+    .forum-card-metrics {
+        gap: 5px;
+        font-size: 10px;
+    }
+}

@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 import database as db
 
 from .anonymity import is_anonymous_post, mask_post_for_view
-from .avatars import get_user_avatar_path
+from .avatars import normalize_avatar_path
 from .constants import DEFAULT_POST_TAG
 from .tags import build_topic_badges
 from .time_text import parse_time, rows_to_list, safe_int
@@ -46,7 +46,12 @@ def build_post_stats(post):
         comment_count = len(rows_to_list(db.get_comments_by_post_id(post_id)))
     else:
         comment_count = safe_int(post.get("comment_count"))
-    like_count = safe_int(post.get("like_count"), db.get_like_count("post", str(post_id)))
+    # Do not evaluate a database fallback when the list query already supplied this value.
+    like_raw = post.get("like_count")
+    if like_raw is None:
+        like_count = db.get_like_count("post", str(post_id))
+    else:
+        like_count = safe_int(like_raw)
 
     heat_score = view_count * 0.2 + comment_count * 0.3 + like_count * 0.5
 
@@ -202,7 +207,7 @@ def build_hot_strip(posts, limit=HOT_STRIP_LIMIT):
                     "title": item.get("title", ""),
                     "username": item.get("username", "未知用户"),
                     "user_id": item.get("user_id"),
-                    "avatar": get_user_avatar_path(item.get("user_id")),
+                    "avatar": normalize_avatar_path(item.get("avatar")),
                     "tag": item.get("tag", "") or DEFAULT_POST_TAG,
                     "tag_badges": build_topic_badges(item.get("tag", "")),
                     "created_at": item.get("created_at", ""),

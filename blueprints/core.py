@@ -17,7 +17,7 @@ from flask import Blueprint, Response, flash, redirect, render_template, request
 import database as db
 
 from app_utils.anonymity import is_anonymous_post, mask_post_for_view
-from app_utils.avatars import get_user_avatar_path, render_auto_avatar_svg
+from app_utils.avatars import normalize_avatar_path, render_auto_avatar_svg
 from app_utils.constants import (
     DEFAULT_POST_TAG,
     POST_SORT_OPTIONS,
@@ -84,8 +84,6 @@ def index():
     for post in page_posts:
         stats = build_post_stats(post)
         attachment = build_post_attachment_view(post)
-        poll = db.get_poll_results(post["id"], session.get("user_id"))
-
         # 给瀑布流卡片用的内容摘要：去掉换行后取前 80 个字符。
         # 这样纯文字帖不至于太空，有图的帖子也不会因摘要过长把卡片撑得很高。
         raw_content = str(post.get("content", "") or "").strip()
@@ -99,7 +97,7 @@ def index():
             "excerpt": excerpt,
             "username": post.get("username", "未知用户"),
             "user_id": post.get("user_id"),
-            "avatar": get_user_avatar_path(post.get("user_id")),
+            "avatar": normalize_avatar_path(post.get("avatar")),
             "tag": post.get("tag", "") or DEFAULT_POST_TAG,
             "images": split_post_images(post.get("images", "")),
             "created_at": post.get("created_at", ""),
@@ -108,7 +106,7 @@ def index():
             "like_count": stats["like_count"],
             "has_attachment": attachment is not None,
             "attachment_filename": attachment["filename"] if attachment else "",
-            "has_poll": poll is not None,
+            "has_poll": bool(post.get("has_poll")),
             "tag_badges": build_topic_badges(post.get("tag", "")),
             "is_topic_pinned": False,
             "is_anonymous": is_anonymous_post(post),

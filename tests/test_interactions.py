@@ -1520,6 +1520,38 @@ def test_sqlite_wal_and_parallel_notification_writes():
     )
 
 
+def test_home_cards_reuse_list_query_data_without_per_post_queries():
+    """Homepage cards reuse list statistics, poll state, and avatar values."""
+    from app_utils import hot_strip
+
+    rows = [dict(row) for row in db.get_posts_page(limit=20)]
+    assert rows, "homepage list should contain a test post"
+    assert {"like_count", "comment_count", "has_poll", "avatar"} <= set(rows[0]), (
+        f"homepage list fields missing: {rows[0].keys()}"
+    )
+
+    def unexpected_query(*_args, **_kwargs):
+        raise AssertionError("homepage list data must not cause a per-post query")
+
+    original_like_count = hot_strip.db.get_like_count
+    original_user_lookup = hot_strip.db.get_user_by_id
+    original_poll_results = db.get_poll_results
+    hot_strip.db.get_like_count = unexpected_query
+    hot_strip.db.get_user_by_id = unexpected_query
+    db.get_poll_results = unexpected_query
+    try:
+        for row in rows:
+            hot_strip.build_post_stats(row)
+        sections = hot_strip.build_hot_strip(rows)
+        assert sections, "hot strip should use the loaded post list"
+        response = make_client().get("/")
+        assert response.status_code == 200, f"homepage should render, got {response.status_code}"
+    finally:
+        hot_strip.db.get_like_count = original_like_count
+        hot_strip.db.get_user_by_id = original_user_lookup
+        db.get_poll_results = original_poll_results
+
+
 # ---- 9. 「🌊 小浪」AI 机器人（COLLAB_NOTES §18） -----------------------
 # 测试环境里 AI_ENABLED=0，bot 模块会返回降级文案而不调外网，
 # 所以这些测试断言的是「触发链路是否完整」而不是回复内容质量。
@@ -1997,6 +2029,7 @@ TEST_FUNCTIONS = [
     ("勾私聊但无 @ → 后端拒绝", test_private_requires_at_least_one_mention),
     ("同条评论重复 @ 同一人 → 只发 1 条通知", test_mention_same_user_twice_only_one_notification),
     ("SQLite: WAL + 批量通知 + 160 峰值混合读写", test_sqlite_wal_and_parallel_notification_writes),
+    ("Homepage cards reuse loaded data", test_home_cards_reuse_list_query_data_without_per_post_queries),
     # 「🌊 小浪」AI 机器人（COLLAB_NOTES §18）
     ("bot: 账号自动创建并出现在 @ 候选末尾", test_bot_user_present_in_mention_candidates),
     ("bot: 树洞贴里候选名单为空 → 不会出现", test_bot_not_in_tree_hole_candidates),

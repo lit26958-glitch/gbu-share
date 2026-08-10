@@ -1541,7 +1541,12 @@ def _build_posts_query(tag=None, keyword=None, search_scope="all"):
                     SELECT COUNT(*)
                     FROM comments
                     WHERE comments.post_id = posts.id
-                ) AS comment_count
+                ) AS comment_count,
+                EXISTS(
+                    SELECT 1
+                    FROM polls
+                    WHERE polls.post_id = posts.id
+                ) AS has_poll
             FROM posts
             JOIN users ON posts.user_id = users.id
             WHERE 1 = 1

@@ -7084,3 +7084,12 @@ select:focus-visible {
         transform: scale(0.97);
     }
 }
+
+
+/* Optical centering for the mobile navigation row. */
+@media (max-width: 900px) {
+    .mobile-core-nav-item {
+        position: relative;
+        top: -3px;
+    }
+}

@@ -57,6 +57,14 @@ node --check static/site.js
 
 - 树洞审核同样先原子认领：`pending → in_review`，只有认领者能通过、驳回或放弃审核。
 
+
+### SQLite 并发约定
+
+- 继续使用 SQLite，启动迁移时必须保持 WAL 日志模式。
+- 每条连接均设置 5 秒 busy timeout 和 NORMAL 同步策略；短暂写锁竞争应等待，不能立即向用户暴露 database is locked。
+- SQLite 仍然是单写入者，不要试图用并行写入绕过它；需要群发时用一个事务批量插入。
+- 发布前运行 python -B tests/test_interactions.py；其中的 160 次混合读写测试是数据库层冒烟测试，不等同于真实 160 人业务流量。
+
 ## 6. AI 问答功能
 
 - AI 浮窗由 `static/site.js` 中的 `ensureAiAssistant()` 动态生成。

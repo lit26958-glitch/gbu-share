@@ -7,6 +7,7 @@ rebuilt or migrated before the first request hits the app.
 """
 
 import json
+import os
 import re
 import hashlib
 import hmac
@@ -67,6 +68,10 @@ BOT_SYSTEM_USERNAME = "小浪"
 DEFAULT_SIGNATURE = "这个人很懒，还没有写签名。"
 DEFAULT_AVATAR = "avatars/default.png"
 DEFAULT_POST_TAG = "校园生活"
+
+# SQLite has one writer at a time. WAL lets readers proceed while a committed
+# writer is active; busy_timeout waits through short lock contention.
+SQLITE_BUSY_TIMEOUT_MS = int(os.environ.get("SQLITE_BUSY_TIMEOUT_MS", "5000"))
 
 
 def get_local_timestamp():
@@ -130,9 +135,15 @@ def check_password_hash(password_hash, password):
 def get_db_connection():
     """Create a SQLite connection with row access by column name."""
 
-    conn = sqlite3.connect(str(DATABASE_PATH))
+    conn = sqlite3.connect(
+        str(DATABASE_PATH),
+        timeout=SQLITE_BUSY_TIMEOUT_MS / 1000,
+    )
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+    # synchronous is per-connection; WAL mode itself is persisted in migrate_db().
+    conn.execute("PRAGMA synchronous = NORMAL")
     return conn
 
 
@@ -188,6 +199,7 @@ def migrate_db():
     """补齐当前路由需要的表和字段，不清空已有有效数据。"""
 
     with closing(get_db_connection()) as conn:
+        _ensure_sqlite_concurrency(conn)
         _ensure_table(conn, "user_profiles", """
             CREATE TABLE IF NOT EXISTS user_profiles (
                 user_id INTEGER PRIMARY KEY,
@@ -363,6 +375,14 @@ def _table_names(conn):
     return {row["name"] for row in rows}
 
 
+def _ensure_sqlite_concurrency(conn):
+    """Persist WAL mode before the app serves concurrent requests."""
+
+    journal_mode = conn.execute("PRAGMA journal_mode = WAL").fetchone()[0]
+    if str(journal_mode).lower() != "wal":
+        raise RuntimeError(f"SQLite WAL mode unavailable: {journal_mode}")
+
+
 def _column_names(conn, table):
     rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
     return {row["name"] for row in rows}
@@ -476,6 +496,7 @@ def _ensure_indexes(conn):
         "CREATE INDEX IF NOT EXISTS idx_reports_target ON reports(target_type, target_id)",
         "CREATE INDEX IF NOT EXISTS idx_reports_handler ON reports(handler_admin_id, status, handled_at DESC)",
         "CREATE INDEX IF NOT EXISTS idx_notifications_recipient_read ON notifications(recipient_id, is_read, created_at DESC)",
+        "CREATE INDEX IF NOT EXISTS idx_notifications_recipient_type_read ON notifications(recipient_id, type, is_read, created_at DESC)",
         "CREATE INDEX IF NOT EXISTS idx_notifications_post ON notifications(post_id)",
         "CREATE INDEX IF NOT EXISTS idx_invite_codes_unused ON admin_invite_codes(used_at, expires_at)",
         "CREATE INDEX IF NOT EXISTS idx_invite_codes_created ON admin_invite_codes(created_at DESC)",
@@ -2784,6 +2805,57 @@ def reopen_report_review(report_id, admin_id, resolution):
         )
         conn.commit()
         return cursor.rowcount == 1
+
+
+def create_notifications(notification_items):
+    """Insert several validated notifications in one SQLite transaction.
+
+    Each item is a mapping with the same fields accepted by create_notification.
+    Returning a count keeps fan-out callers independent from SQLite row ids.
+    """
+
+    prepared = []
+    for item in notification_items or []:
+        recipient_id = item.get("recipient_id")
+        actor_id = item.get("actor_id")
+        message = str(item.get("message") or "").strip()
+        if not recipient_id or int(recipient_id) == int(actor_id or 0) or not message:
+            continue
+        prepared.append((
+            int(recipient_id),
+            actor_id,
+            str(item.get("notification_type") or "system"),
+            item.get("post_id"),
+            item.get("comment_id"),
+            message[:240],
+        ))
+
+    if not prepared:
+        return 0
+
+    recipient_ids = sorted({row[0] for row in prepared})
+    placeholders = ",".join("?" for _ in recipient_ids)
+    with closing(get_db_connection()) as conn:
+        valid_ids = {
+            row["id"] for row in conn.execute(
+                f"SELECT id FROM users WHERE id IN ({placeholders})",
+                recipient_ids,
+            ).fetchall()
+        }
+        rows = [row for row in prepared if row[0] in valid_ids]
+        if not rows:
+            return 0
+        conn.executemany(
+            """
+            INSERT INTO notifications (
+                recipient_id, actor_id, type, post_id, comment_id, message
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
+        conn.commit()
+        return len(rows)
 
 
 def create_notification(recipient_id, actor_id, notification_type, message, post_id=None, comment_id=None):

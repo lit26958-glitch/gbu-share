@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block body_class %}auth-body{% endblock %}
+
+{% block page %}
+<div class="auth-page">
+    <div class="auth-card">
+        {% block auth_content %}{% endblock %}
+    </div>
+</div>
+{% endblock %}

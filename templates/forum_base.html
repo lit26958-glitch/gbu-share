@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block page %}
+<div class="forum-layout">
+    <aside class="left-panel">
+        {% include "partials/user_card.html" %}
+
+        {% if request.path != '/' %}
+            {% include "partials/sidebar_home_link.html" %}
+        {% endif %}
+
+        {% if session.get('user_id') %}
+            <a href="/new" class="publish-btn">发布帖子</a>
+        {% else %}
+            <a href="/login" class="publish-btn">登录后发布</a>
+        {% endif %}
+
+        {% include "partials/sidebar_nav.html" %}
+    </aside>
+
+    <main class="forum-main">
+        {% block forum_content %}{% endblock %}
+    </main>
+</div>
+{% endblock %}

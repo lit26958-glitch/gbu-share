@@ -1,70 +1,9 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
+{% extends "forum_base.html" %}
 
-<head>
-    <meta charset="UTF-8">
-    <title>{% if edit_mode %}编辑帖子{% else %}发布帖子{% endif %}</title>
+{% block title %}{% if edit_mode %}编辑帖子{% else %}发布帖子{% endif %}{% endblock %}
 
-    {% include "partials/theme_bootstrap.html" %}
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='style.css') }}">
-</head>
-
-<body>
-
-<div class="forum-layout">
-
-    <aside class="left-panel">
-
-        <div class="user-card">
-
-            <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
-                 class="big-avatar">
-
-            <h3>{{ session.get('nickname') }}</h3>
-            <p>写下你的校园故事吧。</p>
-
-            <a href="/user/{{ session.get('user_id') }}"
-               class="small-btn">
-                我的主页
-            </a>
-
-            {% include "_notification_link.html" %}
-
-            <form method="POST"
-                  action="/logout"
-                  class="inline-action-form">
-                {{ csrf_field() }}
-                <button type="submit"
-                        class="small-btn">
-                    退出登录
-                </button>
-            </form>
-
-        </div>
-
-        {% include "partials/sidebar_home_link.html" %}
-
-        <nav class="side-nav">
-            <a href="/" class="topic-nav-link topic-all"><span class="topic-icon">💬</span>全部主题</a>
-            <div class="side-nav-heading"><span class="topic-icon">▦</span>标签</div>
-            <a href="/announcements" class="topic-nav-link topic-announcement"><span class="topic-icon">📢</span>站内公告</a>
-            <a href="/tree-hole" class="topic-nav-link topic-anon">
-                <span class="topic-icon">🌳</span>
-                匿名树洞
-            </a>
-            {% for item in sidebar_nav_items %}
-                <a href="{{ url_for('core.tag', tag_name=item.label) }}"
-                   class="topic-nav-link topic-{{ item.key }}"><span class="topic-icon">{{ item.icon }}</span>{{ item.label }}</a>
-            {% endfor %}
-        </nav>
-
-    </aside>
-
-
-    <main class="forum-main">
-
-        {% include "partials/back_link.html" %}
+{% block forum_content %}
+{% include "partials/back_link.html" %}
 
         <div class="form-card">
 
@@ -305,12 +244,10 @@
             {% endif %}
 
         </div>
+{% endblock %}
 
-    </main>
+{% block page_scripts %}
 
-</div>
-
-<script src="{{ url_for('static', filename='site.js') }}"></script>
 <script>
 const maxPollOptions = {{ max_poll_options }};
 const maxAttachmentSize = {{ max_attachment_size_mb }} * 1024 * 1024;
@@ -478,5 +415,4 @@ if (hasPoll && pollFields && pollOptionsList && addPollOption) {
 
 setupSmartTagSuggestions();
 </script>
-</body>
-</html>
+{% endblock %}

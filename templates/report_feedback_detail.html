@@ -1,33 +1,9 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
+{% extends "forum_base.html" %}
 
-<head>
-    <meta charset="UTF-8">
-    <title>{{ feedback.title }}</title>
+{% block title %}{{ feedback.title }}{% endblock %}
 
-    {% include "partials/theme_bootstrap.html" %}
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='style.css') }}">
-</head>
-
-<body>
-
-<div class="forum-layout">
-
-    <aside class="left-panel">
-
-        {% include "partials/user_card.html" %}
-
-        {% include "partials/sidebar_home_link.html" %}
-
-        {% include "partials/sidebar_nav.html" %}
-
-    </aside>
-
-
-    <main class="forum-main">
-
-        <article class="detail-card">
+{% block forum_content %}
+<article class="detail-card">
             <div class="page-header-row">
                 <h1>{{ feedback.title }}</h1>
                 <a href="/announcements" class="nav-link-btn">公告中心</a>
@@ -58,11 +34,8 @@
                 </div>
             {% endif %}
         </article>
+{% endblock %}
 
-    </main>
-
+{% block page_scripts %}
 </div>
-
-<script src="{{ url_for('static', filename='site.js') }}"></script>
-</body>
-</html>
+{% endblock %}

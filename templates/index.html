@@ -1,117 +1,9 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
+{% extends "forum_base.html" %}
 
-<head>
-    <meta charset="UTF-8">
-    <title>校园论坛</title>
+{% block title %}校园论坛{% endblock %}
 
-    {% include "partials/theme_bootstrap.html" %}
-    <!-- 全局样式 -->
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='style.css') }}">
-</head>
-
-<body>
-
-<div class="forum-layout">
-
-    <!-- ================= 左侧栏：用户信息 + 导航 ================= -->
-    <aside class="left-panel">
-
-        <div class="user-card">
-
-            <!--
-                session["avatar"] 由中端登录后写入。
-                如果没有登录或没有头像，就显示默认头像。
-            -->
-            <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
-                 class="big-avatar">
-
-            {% if session.get('user_id') %}
-
-                <h3>{{ session.get('nickname') }}</h3>
-                <p class="user-greeting user-greeting-{{ user_greeting.kind }}">
-                    {{ user_greeting.title }}
-                </p>
-
-                <!-- 中端要求：所有页面左侧栏登录后添加“我的主页” -->
-                <a href="/user/{{ session.get('user_id') }}"
-                   class="small-btn">
-                    我的主页
-                </a>
-
-                {% include "_notification_link.html" %}
-
-                <form method="POST"
-                      action="/logout"
-                      class="inline-action-form">
-                    {{ csrf_field() }}
-                    <button type="submit"
-                            class="small-btn">
-                        退出登录
-                    </button>
-                </form>
-
-            {% else %}
-
-                <h3>欢迎光临</h3>
-                <p>登录后可以发帖、评论和点赞。</p>
-
-                <a href="/login"
-                   class="small-btn">
-                    登录
-                </a>
-
-                <a href="/register"
-                   class="small-btn">
-                    注册
-                </a>
-
-            {% endif %}
-
-        </div>
-
-        <!-- 发布帖子按钮 -->
-        {% if session.get('user_id') %}
-            <a href="/new" class="publish-btn">发布帖子</a>
-        {% else %}
-            <a href="/login" class="publish-btn">登录后发布</a>
-        {% endif %}
-
-        <!-- 分类导航：中端 /tag/<tag_name> 会跳转到首页筛选 -->
-        <nav class="side-nav">
-            <a href="/" class="topic-nav-link topic-all">
-                <span class="topic-icon">💬</span>
-                全部主题
-            </a>
-            <div class="side-nav-heading">
-                <span class="topic-icon">▦</span>
-                标签
-            </div>
-            <a href="/announcements" class="topic-nav-link topic-announcement">
-                <span class="topic-icon">📢</span>
-                站内公告
-            </a>
-            <a href="/tree-hole" class="topic-nav-link topic-anon">
-                <span class="topic-icon">🌳</span>
-                匿名树洞
-            </a>
-            {% for item in sidebar_nav_items %}
-                <a href="{{ url_for('core.tag', tag_name=item.label) }}"
-                   class="topic-nav-link topic-{{ item.key }}">
-                    <span class="topic-icon">{{ item.icon }}</span>
-                    {{ item.label }}
-                </a>
-            {% endfor %}
-        </nav>
-
-    </aside>
-
-
-    <!-- ================= 右侧主内容 ================= -->
-    <main class="forum-main">
-
-        <!-- 搜索栏：keyword + search_scope 共同决定搜索范围 -->
+{% block forum_content %}
+<!-- 搜索栏：keyword + search_scope 共同决定搜索范围 -->
         <div class="top-bar">
 
             <form method="GET"
@@ -500,11 +392,8 @@
                 {% endif %}
             </nav>
         {% endif %}
+{% endblock %}
 
-    </main>
-
+{% block page_scripts %}
 </div>
-
-<script src="{{ url_for('static', filename='site.js') }}"></script>
-</body>
-</html>
+{% endblock %}

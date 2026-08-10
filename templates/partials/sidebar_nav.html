@@ -1,0 +1,10 @@
+<nav class="side-nav" aria-label="论坛导航">
+    <a href="/" class="topic-nav-link topic-all{% if request.path == '/' and not request.args.get('tag') %} active-nav{% endif %}"><span class="topic-icon">💬</span>全部主题</a>
+    <div class="side-nav-heading"><span class="topic-icon">▦</span>标签</div>
+    <a href="/announcements" class="topic-nav-link topic-announcement{% if request.path.startswith('/announcement') %} active-nav{% endif %}"><span class="topic-icon">📢</span>站内公告</a>
+    <a href="/tree-hole" class="topic-nav-link topic-anon{% if request.path.startswith('/tree-hole') %} active-nav{% endif %}"><span class="topic-icon">🌳</span>匿名树洞</a>
+    {% for item in sidebar_nav_items %}
+        <a href="{{ url_for('core.tag', tag_name=item.label) }}"
+           class="topic-nav-link topic-{{ item.key }}{% if request.args.get('tag') == item.label %} active-nav{% endif %}"><span class="topic-icon">{{ item.icon }}</span>{{ item.label }}</a>
+    {% endfor %}
+</nav>

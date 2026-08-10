@@ -1,21 +1,9 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
+{% extends "auth_base.html" %}
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>登录 - CampusShare</title>
+{% block title %}登录 - CampusShare{% endblock %}
 
-    {% include "partials/theme_bootstrap.html" %}
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='style.css') }}">
-</head>
-
-<body>
-
-<div class="auth-page">
-    <div class="auth-card">
-        <h1>登录</h1>
+{% block auth_content %}
+<h1>登录</h1>
         <p>欢迎回来，登录后可以发帖、评论和点赞。</p>
 
         {% with messages = get_flashed_messages() %}
@@ -59,9 +47,4 @@
         <p>
             <a href="{{ url_for('core.index') }}">返回首页</a>
         </p>
-    </div>
-</div>
-
-<script src="{{ url_for('static', filename='site.js') }}"></script>
-</body>
-</html>
+{% endblock %}

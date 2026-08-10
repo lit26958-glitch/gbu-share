@@ -1,0 +1,25 @@
+<div class="user-card">
+    <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
+         class="big-avatar"
+         alt="当前用户头像">
+
+    {% if session.get('user_id') %}
+        <h3>{{ session.get('nickname') }}</h3>
+        {% if user_greeting is defined and user_greeting %}
+            <p class="user-greeting user-greeting-{{ user_greeting.kind }}">{{ user_greeting.title }}</p>
+        {% else %}
+            <p>欢迎回来，继续看看校园里的新鲜事。</p>
+        {% endif %}
+        <a href="/user/{{ session.get('user_id') }}" class="small-btn">我的主页</a>
+        {% include "_notification_link.html" %}
+        <form method="POST" action="/logout" class="inline-action-form">
+            {{ csrf_field() }}
+            <button type="submit" class="small-btn">退出登录</button>
+        </form>
+    {% else %}
+        <h3>欢迎光临</h3>
+        <p>登录后可以发帖、评论和点赞。</p>
+        <a href="/login" class="small-btn">登录</a>
+        <a href="/register" class="small-btn">注册</a>
+    {% endif %}
+</div>

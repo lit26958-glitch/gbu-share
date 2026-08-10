@@ -1,91 +1,9 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
+{% extends "forum_base.html" %}
 
-<head>
-    <meta charset="UTF-8">
-    <title>{{ section.label }} · 校园论坛</title>
-    {% include "partials/theme_bootstrap.html" %}
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='style.css') }}">
-</head>
+{% block title %}{{ section.label }} · 校园论坛{% endblock %}
 
-<body>
-
-<div class="forum-layout">
-
-    <aside class="left-panel">
-
-        <div class="user-card">
-
-            <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
-                 class="big-avatar">
-
-            {% if session.get('user_id') %}
-
-                <h3>{{ session.get('nickname') }}</h3>
-                <p class="user-greeting user-greeting-{{ user_greeting.kind }}">
-                    {{ user_greeting.title }}
-                </p>
-
-                <a href="/user/{{ session.get('user_id') }}"
-                   class="small-btn">
-                    我的主页
-                </a>
-
-                {% include "_notification_link.html" %}
-
-                <form method="POST"
-                      action="/logout"
-                      class="inline-action-form">
-                    {{ csrf_field() }}
-                    <button type="submit"
-                            class="small-btn">
-                        退出登录
-                    </button>
-                </form>
-
-            {% else %}
-
-                <h3>欢迎光临</h3>
-                <p>登录后可以发帖、评论和点赞。</p>
-
-                <a href="/login" class="small-btn">登录</a>
-                <a href="/register" class="small-btn">注册</a>
-
-            {% endif %}
-
-        </div>
-
-        {% include "partials/sidebar_home_link.html" ignore missing %}
-
-        <nav class="side-nav">
-            <a href="/" class="topic-nav-link topic-all">
-                <span class="topic-icon">💬</span>全部主题
-            </a>
-            <div class="side-nav-heading">
-                <span class="topic-icon">▦</span>标签
-            </div>
-            <a href="/announcements" class="topic-nav-link topic-announcement">
-                <span class="topic-icon">📢</span>站内公告
-            </a>
-            <a href="/tree-hole" class="topic-nav-link topic-anon">
-                <span class="topic-icon">🌳</span>
-                匿名树洞
-            </a>
-            {% for item in sidebar_nav_items %}
-                <a href="{{ url_for('core.tag', tag_name=item.label) }}"
-                   class="topic-nav-link topic-{{ item.key }}">
-                    <span class="topic-icon">{{ item.icon }}</span>{{ item.label }}
-                </a>
-            {% endfor %}
-        </nav>
-
-    </aside>
-
-
-    <main class="forum-main">
-
-        {% include "partials/back_link.html" ignore missing %}
+{% block forum_content %}
+{% include "partials/back_link.html" ignore missing %}
 
         <div class="page-header-row">
             <h1>
@@ -158,11 +76,8 @@
             </div>
 
         {% endif %}
+{% endblock %}
 
-    </main>
-
+{% block page_scripts %}
 </div>
-
-<script src="{{ url_for('static', filename='site.js') }}"></script>
-</body>
-</html>
+{% endblock %}

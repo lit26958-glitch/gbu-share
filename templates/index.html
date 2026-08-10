@@ -143,8 +143,10 @@
                                 <span class="hot-strip-icon">{{ section.icon }}</span>
                                 {{ section.label }}
                             </h3>
-                            <a class="hot-strip-more"
-                               href="/hot/{{ section.key }}">更多 →</a>
+                            {% if section.cards | length > 3 %}
+                                <a class="hot-strip-more"
+                                   href="/hot/{{ section.key }}">更多 →</a>
+                            {% endif %}
                         </div>
 
                         <div class="hot-strip-hint">{{ section.hint }}</div>

@@ -6926,3 +6926,66 @@ select:focus-visible {
         display: none;
     }
 }
+
+
+/* Mobile leaderboards: three compact columns, with at most three visible rows each. */
+@media (max-width: 900px) {
+    .hot-strip {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: start;
+        gap: 8px;
+    }
+
+    .hot-strip-section {
+        align-self: start;
+        min-width: 0;
+        padding: 10px 8px;
+    }
+
+    .hot-strip-head h3 {
+        min-width: 0;
+        font-size: 12px;
+        line-height: 1.35;
+    }
+
+    .hot-strip-icon {
+        display: none;
+    }
+
+    .hot-strip-more {
+        flex: 0 0 auto;
+        padding: 1px 5px;
+        font-size: 10px;
+    }
+
+    .hot-strip-hint,
+    .hot-strip-row-metric {
+        display: none;
+    }
+
+    .hot-strip-list {
+        gap: 2px;
+        margin-top: 6px;
+    }
+
+    .hot-strip-list > li:nth-child(n + 4) {
+        display: none;
+    }
+
+    .hot-strip-row {
+        grid-template-columns: 16px minmax(0, 1fr);
+        gap: 4px;
+        min-height: 28px;
+        padding: 4px 0;
+        border-radius: 6px;
+    }
+
+    .hot-strip-rank {
+        font-size: 11px;
+    }
+
+    .hot-strip-row-title {
+        font-size: 11px;
+        line-height: 1.35;
+    }
+}

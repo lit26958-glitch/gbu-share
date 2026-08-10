@@ -70,7 +70,7 @@
 
             {% if announcement_slots %}
 
-                <div class="home-announcement-grid">
+                <div class="home-announcement-grid announcement-count-{{ pinned_announcements | length }}">
 
                     {% for item in announcement_slots %}
 

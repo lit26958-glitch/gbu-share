@@ -6765,3 +6765,109 @@ select:focus-visible {
     color: var(--brand-cyan);
     background: rgba(75, 227, 236, 0.12);
 }
+
+
+/* Homepage density pass: preserve every module and its content, only tighten rhythm. */
+:root {
+    --surface-radius: 14px;
+    --control-height: 40px;
+}
+
+.home-announcement-panel {
+    padding: 16px;
+    margin-bottom: 18px;
+}
+
+.home-announcement-grid {
+    gap: 12px;
+}
+
+.home-announcement-card {
+    min-height: 96px;
+    padding: 14px;
+    border-radius: 12px;
+}
+
+.home-announcement-card strong {
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+.hot-strip {
+    gap: 12px;
+    margin: 14px 0 18px;
+}
+
+.hot-strip-section {
+    border-radius: 14px;
+    padding: 12px 14px 14px;
+}
+
+.hot-strip-hint {
+    margin: 4px 0 7px;
+}
+
+.hot-strip-row {
+    padding: 6px 8px;
+}
+
+.toolbar {
+    margin-bottom: 16px;
+}
+
+.current-topic-pill {
+    min-height: 38px;
+    padding: 0 18px;
+}
+
+.forum-card {
+    border-radius: 14px;
+}
+
+.forum-card-body {
+    gap: 6px;
+    padding: 12px 14px 13px;
+}
+
+.forum-card-title {
+    font-size: 17px;
+    font-weight: 750;
+}
+
+.forum-card--text .forum-card-title {
+    font-size: 19px;
+}
+
+.forum-card-footer {
+    margin-top: 2px;
+    padding-top: 8px;
+}
+
+@media (max-width: 900px) {
+    .notice-box,
+    .detail-card,
+    .profile-card,
+    .form-card {
+        border-radius: 12px;
+    }
+
+    .home-announcement-panel {
+        padding: 14px;
+    }
+
+    .home-announcement-grid {
+        gap: 10px;
+    }
+
+    .hot-strip {
+        margin: 12px 0 16px;
+    }
+
+    .mobile-core-nav {
+        border-radius: 16px;
+    }
+
+    .mobile-core-nav-item {
+        border-radius: 10px;
+    }
+}

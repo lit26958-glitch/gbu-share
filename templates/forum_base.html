@@ -25,19 +25,19 @@
 
 <nav class="mobile-core-nav" aria-label="移动端核心导航">
     <a href="/" class="mobile-core-nav-item{% if request.path == '/' %} active{% endif %}">
-        <span class="mobile-core-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10Z"/><path d="M9 21v-7h6v7"/></svg></span><small>首页</small>
+        <span aria-hidden="true">&#8962;</span><small>首页</small>
     </a>
     <a href="/tree-hole" class="mobile-core-nav-item{% if request.path.startswith('/tree-hole') %} active{% endif %}">
-        <span class="mobile-core-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 21V11"/><path d="M12 4c-3 0-5 2.2-5 5 0 1.1.4 2.1 1.1 2.9A4.5 4.5 0 0 0 12 16a4.5 4.5 0 0 0 3.9-4.1A5 5 0 0 0 17 9c0-2.8-2-5-5-5Z"/><path d="M12 12c-2 0-3.8 1.4-4.3 3.3A4.8 4.8 0 0 0 12 19a4.8 4.8 0 0 0 4.3-3.7C15.8 13.4 14 12 12 12Z"/><path d="M6 21h12"/></svg></span><small>树洞</small>
+        <span aria-hidden="true">&#127795;</span><small>树洞</small>
     </a>
     <a href="{{ '/new' if session.get('user_id') else '/login' }}" class="mobile-core-nav-item mobile-core-nav-create">
-        <span class="mobile-core-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14"/></svg></span><small>发帖</small>
+        <span aria-hidden="true">&#65291;</span><small>发帖</small>
     </a>
     <a href="{{ '/notifications' if session.get('user_id') else '/login' }}" class="mobile-core-nav-item{% if request.path == '/notifications' %} active{% endif %}">
-        <span class="mobile-core-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M18 10a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 22h4"/></svg></span><small>通知</small>
+        <span aria-hidden="true">&#128276;</span><small>通知</small>
     </a>
     <a href="{{ '/user/' ~ session.get('user_id') if session.get('user_id') else '/login' }}" class="mobile-core-nav-item{% if request.path.startswith('/user/') %} active{% endif %}">
-        <span class="mobile-core-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 3.4-6 8-6s7.2 2 8 6"/></svg></span><small>我的</small>
+        <span aria-hidden="true">&#9673;</span><small>我的</small>
     </a>
 </nav>
 {% endblock %}

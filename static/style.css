@@ -6591,3 +6591,177 @@ button:disabled {
     background: rgba(125, 107, 255, 0.26);
     color: #c2b6ff;
 }
+
+
+/* =====================================================
+   Shared layout polish
+   The page shell owns spacing and mobile navigation; page-specific styles stay above.
+   ===================================================== */
+:root {
+    --page-gutter: clamp(18px, 3vw, 44px);
+    --content-max: 1420px;
+    --surface-radius: 20px;
+    --control-height: 42px;
+}
+
+.forum-main {
+    padding: 32px var(--page-gutter) 44px;
+}
+
+.forum-main > * {
+    width: min(100%, var(--content-max));
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.forum-main > .post-list--masonry {
+    margin-top: 16px;
+}
+
+.detail-card,
+.profile-card,
+.form-card,
+.notice-box,
+.announcement-card,
+.notification-section,
+.admin-panel,
+.tree-hole-card {
+    border-radius: var(--surface-radius);
+}
+
+.small-btn,
+.publish-btn,
+.action-btn,
+.follow-btn,
+.search-form button,
+.nav-link-btn,
+.sidebar-home-btn {
+    min-height: var(--control-height);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+    outline: 3px solid rgba(0, 183, 194, 0.34);
+    outline-offset: 3px;
+}
+
+.mobile-core-nav {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    .forum-layout {
+        padding-bottom: 78px;
+    }
+
+    .left-panel {
+        padding: 14px 16px 10px;
+    }
+
+    .left-panel .user-card {
+        display: none;
+    }
+
+    .left-panel .publish-btn,
+    .left-panel .sidebar-home-btn {
+        display: none;
+    }
+
+    .side-nav {
+        margin: 0;
+    }
+
+    .forum-main {
+        padding: 20px 14px 28px;
+    }
+
+    .forum-main > .top-bar {
+        margin-bottom: 14px;
+    }
+
+    .notice-box,
+    .detail-card,
+    .profile-card,
+    .form-card {
+        border-radius: 16px;
+    }
+
+    .mobile-core-nav {
+        position: fixed;
+        z-index: 80;
+        right: 10px;
+        bottom: 10px;
+        left: 10px;
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        align-items: end;
+        min-height: 64px;
+        padding: 6px 8px env(safe-area-inset-bottom);
+        border: 1px solid rgba(0, 183, 194, 0.2);
+        border-radius: 20px;
+        background: rgba(248, 255, 255, 0.94);
+        box-shadow: 0 16px 38px rgba(0, 73, 88, 0.2);
+        backdrop-filter: blur(18px) saturate(1.12);
+    }
+
+    .mobile-core-nav-item {
+        display: grid;
+        min-width: 0;
+        min-height: 50px;
+        place-items: center;
+        gap: 2px;
+        border-radius: 14px;
+        color: #64777e;
+        font-size: 19px;
+        line-height: 1;
+    }
+
+    .mobile-core-nav-item small {
+        overflow: hidden;
+        max-width: 100%;
+        color: inherit;
+        font-size: 11px;
+        line-height: 1.1;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .mobile-core-nav-item.active {
+        color: var(--brand-cyan-deep);
+        background: rgba(0, 183, 194, 0.1);
+        font-weight: 800;
+    }
+
+    .mobile-core-nav-create {
+        color: #ffffff;
+        background: linear-gradient(135deg, var(--brand-cyan-deep), var(--brand-cyan));
+        box-shadow: 0 8px 18px rgba(0, 183, 194, 0.28);
+        transform: translateY(-12px);
+    }
+
+    .mobile-core-nav-create small {
+        color: #ffffff;
+    }
+
+    .mobile-core-nav-create:active {
+        transform: translateY(-9px) scale(0.97);
+    }
+}
+
+:root[data-theme="dark"] .mobile-core-nav {
+    border-color: var(--dark-border-strong);
+    background: rgba(15, 28, 33, 0.94);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.38);
+}
+
+:root[data-theme="dark"] .mobile-core-nav-item {
+    color: var(--dark-text-muted);
+}
+
+:root[data-theme="dark"] .mobile-core-nav-item.active {
+    color: var(--brand-cyan);
+    background: rgba(75, 227, 236, 0.12);
+}

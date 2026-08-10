@@ -22,4 +22,22 @@
         {% block forum_content %}{% endblock %}
     </main>
 </div>
+
+<nav class="mobile-core-nav" aria-label="移动端核心导航">
+    <a href="/" class="mobile-core-nav-item{% if request.path == '/' %} active{% endif %}">
+        <span aria-hidden="true">&#8962;</span><small>首页</small>
+    </a>
+    <a href="/tree-hole" class="mobile-core-nav-item{% if request.path.startswith('/tree-hole') %} active{% endif %}">
+        <span aria-hidden="true">&#127795;</span><small>树洞</small>
+    </a>
+    <a href="{{ '/new' if session.get('user_id') else '/login' }}" class="mobile-core-nav-item mobile-core-nav-create">
+        <span aria-hidden="true">&#65291;</span><small>发帖</small>
+    </a>
+    <a href="{{ '/notifications' if session.get('user_id') else '/login' }}" class="mobile-core-nav-item{% if request.path == '/notifications' %} active{% endif %}">
+        <span aria-hidden="true">&#128276;</span><small>通知</small>
+    </a>
+    <a href="{{ '/user/' ~ session.get('user_id') if session.get('user_id') else '/login' }}" class="mobile-core-nav-item{% if request.path.startswith('/user/') %} active{% endif %}">
+        <span aria-hidden="true">&#9673;</span><small>我的</small>
+    </a>
+</nav>
 {% endblock %}

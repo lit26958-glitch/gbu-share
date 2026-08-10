@@ -7064,3 +7064,23 @@ select:focus-visible {
         font-size: 10px;
     }
 }
+
+
+/* Mobile navigation alignment: the current-page background and create action share one baseline. */
+@media (max-width: 900px) {
+    .mobile-core-nav {
+        align-items: center;
+    }
+
+    .mobile-core-nav-item {
+        align-self: center;
+    }
+
+    .mobile-core-nav-create {
+        transform: none;
+    }
+
+    .mobile-core-nav-create:active {
+        transform: scale(0.97);
+    }
+}

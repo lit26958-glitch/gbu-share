@@ -7068,6 +7068,10 @@ select:focus-visible {
 
 /* Mobile navigation alignment: the current-page background and create action share one baseline. */
 @media (max-width: 900px) {
+    .side-nav .topic-anon {
+        display: none !important;
+    }
+
     .mobile-core-nav {
         align-items: center;
     }

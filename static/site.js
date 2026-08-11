@@ -446,16 +446,47 @@
     }
 
     function enhanceAdvancedSearch() {
-        document.querySelectorAll(".search-scope-popover input[type='radio']").forEach(function (radio) {
-            radio.addEventListener("change", function () {
-                const form = radio.closest("form");
-                const button = form && form.querySelector("button[type='submit']");
-                const label = radio.closest("label");
+        const toggle = document.querySelector(".search-scope-toggle");
+        const popover = document.querySelector(".search-submit-group .search-scope-popover");
 
-                if (button && label) {
-                    button.textContent = label.textContent.trim();
-                }
-            });
+        if (!toggle || !popover) {
+            return;
+        }
+
+        function openMenu() {
+            popover.hidden = false;
+            toggle.setAttribute("aria-expanded", "true");
+        }
+
+        function closeMenu() {
+            popover.hidden = true;
+            toggle.setAttribute("aria-expanded", "false");
+        }
+
+        toggle.addEventListener("click", function (event) {
+            event.stopPropagation();
+            if (popover.hidden) {
+                openMenu();
+            } else {
+                closeMenu();
+            }
+        });
+
+        popover.querySelectorAll("input[type='radio']").forEach(function (radio) {
+            radio.addEventListener("change", closeMenu);
+        });
+
+        document.addEventListener("click", function (event) {
+            if (!popover.hidden && !popover.contains(event.target) && !toggle.contains(event.target)) {
+                closeMenu();
+            }
+        });
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape" && !popover.hidden) {
+                closeMenu();
+                toggle.focus();
+            }
         });
     }
 

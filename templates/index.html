@@ -187,6 +187,29 @@
 
         <!-- 当前分类 -->
         <div class="toolbar">
+            <div class="mobile-topic-picker">
+                <a class="mobile-topic-current" href="/">
+                    {% if current_topic_meta %}
+                        {{ current_topic_meta.label }}
+                    {% else %}
+                        {{ current_tag }}
+                    {% endif %}
+                </a>
+                <button type="button"
+                        class="mobile-topic-toggle"
+                        aria-expanded="false"
+                        aria-haspopup="true"
+                        aria-label="切换帖子分类">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="mobile-topic-menu" hidden>
+                    <a href="/"{% if current_tag == '全部帖子' %} class="is-active"{% endif %}>全部帖子</a>
+                    {% for item in sidebar_nav_items %}
+                        <a href="{{ url_for('core.tag', tag_name=item.label) }}"{% if current_tag == item.label %} class="is-active"{% endif %}>{{ item.label }}</a>
+                    {% endfor %}
+                </div>
+            </div>
+
             <span class="current-topic-pill">
                 {% if current_topic_meta %}
                     {{ current_topic_meta.icon }} {{ current_topic_meta.label }}

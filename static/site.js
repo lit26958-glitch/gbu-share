@@ -490,6 +490,40 @@
         });
     }
 
+    function setupMobileTopicPicker() {
+        const toggle = document.querySelector(".mobile-topic-toggle");
+        const menu = document.querySelector(".mobile-topic-menu");
+
+        if (!toggle || !menu) {
+            return;
+        }
+
+        function closeMenu() {
+            menu.hidden = true;
+            toggle.setAttribute("aria-expanded", "false");
+        }
+
+        toggle.addEventListener("click", function (event) {
+            event.stopPropagation();
+            const willOpen = menu.hidden;
+            menu.hidden = !willOpen;
+            toggle.setAttribute("aria-expanded", String(willOpen));
+        });
+
+        document.addEventListener("click", function (event) {
+            if (!menu.hidden && !menu.contains(event.target) && !toggle.contains(event.target)) {
+                closeMenu();
+            }
+        });
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape" && !menu.hidden) {
+                closeMenu();
+                toggle.focus();
+            }
+        });
+    }
+
     function bindImagePreviews() {
         document.querySelectorAll("input[type='file'][name='images']").forEach(function (input) {
             if (input.dataset.previewBound === "1") {
@@ -1210,6 +1244,7 @@
         setupScrollAnimations();
         promoteFlashMessages();
         enhanceAdvancedSearch();
+        setupMobileTopicPicker();
         ensureBackToTopButton();
         ensureThemeToggleButton();
         bindImagePreviews();

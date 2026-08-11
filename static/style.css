@@ -8400,3 +8400,107 @@ h4,
     background: var(--gbu-surface-muted);
     border-color: var(--gbu-border);
 }
+
+
+/* Mobile category menu layering and compact profile feed. */
+@media (max-width: 900px) {
+    .toolbar {
+        position: relative;
+        z-index: 140;
+        overflow: visible !important;
+    }
+
+    .mobile-topic-picker {
+        z-index: 141;
+    }
+
+    .mobile-topic-toggle {
+        line-height: 0;
+    }
+
+    .mobile-topic-toggle svg {
+        display: block;
+        margin: auto;
+        transform-origin: center;
+    }
+
+    .mobile-topic-menu {
+        z-index: 142;
+    }
+
+    .post-list--masonry,
+    .profile-post-list {
+        position: relative;
+        z-index: 1;
+    }
+
+    .top-bar,
+    .mobile-topic-current,
+    .mobile-topic-menu a,
+    .sort-tab {
+        font-size: 12px;
+    }
+
+    .search-form.advanced-search input[type="text"],
+    .search-form.advanced-search .search-submit-btn {
+        font-size: 13px;
+    }
+
+    .notice-title {
+        font-size: 13px;
+    }
+
+    .notice-admin-link,
+    .home-announcement-card strong,
+    .hot-strip-head h3 {
+        font-size: 11px;
+    }
+
+    .hot-strip-icon,
+    .hot-strip-icon svg {
+        width: 17px;
+        height: 17px;
+    }
+
+    .forum-card-title,
+    .forum-card--text .forum-card-title {
+        font-size: 12px;
+    }
+
+    .forum-card-excerpt,
+    .forum-card--text .forum-card-excerpt,
+    .forum-card-author,
+    .forum-card-metrics,
+    .forum-card-badges .topic-chip,
+    .forum-card-badges .post-feature-badge {
+        font-size: 10px;
+    }
+
+    .profile-stats {
+        flex-direction: row !important;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .profile-stats > span,
+    .profile-stats > a {
+        display: inline-flex !important;
+        width: auto !important;
+        min-height: 26px;
+        align-items: center;
+        padding: 3px 7px;
+        border-radius: 7px;
+        font-size: 11px;
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+
+    .profile-post-heading {
+        margin: 16px 0 10px;
+        font-size: 17px;
+    }
+
+    .profile-post-list {
+        margin-top: 0 !important;
+    }
+}

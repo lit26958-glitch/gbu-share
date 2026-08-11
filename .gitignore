@@ -5,11 +5,26 @@ __pycache__/
 *.log
 .env
 .idea/
+.vscode/
+
 # campus_notes.db 本次主动纳入版本控制（演示数据 + 测试账号），见 COLLAB_NOTES §14
 # 临时文件仍然不进仓库：
 campus_notes.db-journal
 campus_notes.db-shm
 campus_notes.db-wal
+
+# 临时迁移文件
+tmp_migration.db
+
+# 上传目录
 uploads/
 static/uploads/
+
+# 日志
 flask-server.*.log
+
+# Docker 持久化卷（本地开发时不跟踪）
+deploy/data/
+
+# Alembic 缓存
+migrations/__pycache__/

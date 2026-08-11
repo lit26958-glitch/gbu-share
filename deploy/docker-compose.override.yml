@@ -1,0 +1,89 @@
+# ============================================================
+# CampusShare 开发覆盖配置
+#
+# Docker Compose 默认会自动合并 docker-compose.yml 和本文件。
+# 用途：本地开发时暴露数据库端口、启用 debug、Caddy 仅 HTTP。
+#
+# 生效：直接 `docker compose up` 即可合并。
+# 生产环境不使用本文件：`docker compose -f docker-compose.yml up -d`
+# ============================================================
+
+services:
+  # ---------- app：启用 debug ----------
+  app:
+    environment:
+      APP_ENV: development
+      DEBUG: "1"
+      FLASK_ENV: development
+      # 开发不需要严格 TRUSTED_HOSTS
+      TRUSTED_HOSTS: localhost,127.0.0.1
+    # 覆盖 CMD：开发用 gunicorn --reload 热重载
+    # entrypoint.sh 仍会执行迁移，之后由 gunicorn 接管
+    command: >
+      gunicorn
+      --bind 0.0.0.0:8000
+      --workers 2
+      --worker-class gthread
+      --reload
+      --log-level debug
+      wsgi:app
+    # 开发模式放宽非 root 限制以便调试
+    user: ""
+    healthcheck:
+      disable: true
+
+  # ---------- postgres：暴露 5432 到宿主机 ----------
+  postgres:
+    ports:
+      - "5432:5432"
+
+  # ---------- redis：暴露 6379 到宿主机 ----------
+  redis:
+    ports:
+      - "6379:6379"
+
+  # ---------- caddy：internal 模式（HTTP only） ----------
+  caddy:
+    # 使用 !override 标签替换（而非合并）基础文件的端口列表
+    # 仅暴露 80 端口，不暴露 443，开发用 HTTP
+    ports: !override
+      - "80:80"
+    # 用 !override 替换基础文件的 volumes（避免 ./Caddyfile 与 configs 冲突）
+    # 保留 caddy_data / caddy_config 数据卷，Caddyfile 改由 configs 注入
+    volumes: !override
+      - caddy_data:/data
+      - caddy_config:/config
+    configs:
+      - source: caddyfile_dev
+        target: /etc/caddy/Caddyfile
+    command: >
+      caddy run
+      --adapter caddyfile
+      --watch
+
+  # ---------- backup：开发环境禁用 ----------
+  backup:
+    profiles:
+      - disabled
+    restart: "no"
+
+# ---------- 开发专用 Caddyfile（inline） ----------
+configs:
+  caddyfile_dev:
+    content: |
+      # 开发模式：纯 HTTP，监听所有接口 :80
+      :80 {
+        # 反向代理到 Gunicorn
+        reverse_proxy app:8000 {
+          header_up X-Real-IP {remote_host}
+          header_up X-Forwarded-For {remote_host}
+          header_up X-Forwarded-Proto "http"
+          header_up Host {host}
+        }
+        # 访问日志到 stdout
+        log {
+          output stdout
+          format console
+          level DEBUG
+        }
+      }

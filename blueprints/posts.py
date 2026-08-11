@@ -80,6 +80,8 @@ from app_utils.uploads import (
 )
 from app_utils.anonymity import _row_field  # noqa: F401  (used inside build_comments_view)
 
+from campusshare.extensions import limiter
+
 
 bp = Blueprint("posts", __name__)
 
@@ -294,6 +296,8 @@ def _build_comments_view(post_id, post=None):
 # =====================================================
 
 @bp.route("/new", methods=["GET", "POST"])
+@limiter.limit("5 per minute", methods=["POST"])
+@limiter.limit("30 per hour", methods=["POST"])
 def new():
     """发布新帖子。"""
 
@@ -746,6 +750,8 @@ def delete_poll(post_id):
 # =====================================================
 
 @bp.route("/comment/<int:post_id>", methods=["POST"])
+@limiter.limit("10 per minute", methods=["POST"])
+@limiter.limit("100 per hour", methods=["POST"])
 def comment(post_id):
     """发表评论或回复评论。"""
 
@@ -1059,6 +1065,7 @@ def topic_pin(post_id):
 # 处理（认领 / 删除 / 驳回）在 blueprints/admin.py。
 
 @bp.route("/report/<target_type>/<int:target_id>", methods=["POST"])
+@limiter.limit("5 per hour", methods=["POST"])
 def report(target_type, target_id):
     """提交对帖子或评论的举报。"""
 

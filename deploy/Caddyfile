@@ -1,0 +1,97 @@
+# CampusShare Caddyfile —— HTTPS 反向代理
+#
+# 环境变量（来自 .env）：
+#   {$DOMAIN}        公开域名，如 forum.school.edu.cn
+#
+# Caddy 会自动向 Let's Encrypt 申请并续期 HTTPS 证书。
+
+{
+    # ----- 全局选项 -----
+
+    # 开启 OCSP stapling，提升 TLS 握手速度
+    ocsp_stapling
+
+    # 默认关闭 admin API（减少攻击面）
+    admin off
+
+    # 可信代理：仅信任 Docker 内部网络（campusnet）的请求来源
+    # Caddy 作为最外层反代，本身不需要信任上游；此处保留以备
+    # 多层代理场景（如前置 CDN）时解析真实客户端 IP
+    servers {
+        trusted_proxies static 172.20.0.0/16
+    }
+}
+
+# ---------- 主站点（自动 HTTPS） ----------
+{$DOMAIN} {
+    encode {
+        # gzip 压缩（仅对文本类响应生效）
+        gzip {
+            level 5
+            minimum_length 256
+        }
+        # zstd 压缩（现代浏览器优先）
+        zstd {
+            level 5
+        }
+    }
+
+    # 安全响应头
+    header {
+        # 严格传输安全：1 年，含子域名
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        # 防止 MIME 嗅探
+        X-Content-Type-Options "nosniff"
+        # 点击劫持防护
+        X-Frame-Options "SAMEORIGIN"
+        # Referrer 策略
+        Referrer-Policy "strict-origin-when-cross-origin"
+        # 移除暴露版本号的服务器头
+        -Server
+    }
+
+    # 静态文件：代理给 app，但对 /static/ 路径设置长缓存头
+    @static path /static/*
+    header @static {
+        Cache-Control "public, max-age=31536000, immutable"
+    }
+
+    # 健康检查路径：快速反代，不记日志
+    @health path /health/live /health/ready
+    handle @health {
+        reverse_proxy app:8000
+    }
+
+    # 其余请求全部反代到 Gunicorn
+    reverse_proxy app:8000 {
+        # 传递真实客户端信息给后端
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+        header_up Host {host}
+
+        # 传输超时
+        transport http {
+            read_timeout 120s
+            write_timeout 120s
+            dial_timeout 5s
+        }
+    }
+
+    # 访问日志（JSON 格式，便于日志采集）
+    log {
+        output file /data/caddy/logs/access.log {
+            roll_size 50mb
+            roll_keep 10
+            roll_keep_for 720h
+        }
+        format json
+        level INFO
+    }
+}
+
+# ---------- 显式 HTTP 跳转 HTTPS ----------
+# Caddy 默认会自动 308 跳转，此处显式声明以便自定义
+http://{$DOMAIN} {
+    redir https://{$DOMAIN}{uri} 308
+}

@@ -20,11 +20,14 @@ from app_utils.auth_helpers import _safe_next_target
 from app_utils.avatars import get_user_avatar_path
 from app_utils.time_text import row_to_dict
 
+from campusshare.extensions import limiter
+
 
 bp = Blueprint("auth", __name__)
 
 
 @bp.route("/login", methods=["GET", "POST"])
+@limiter.limit("50 per 10 minutes", methods=["POST"])
 def login():
     """登录页面。"""
 
@@ -61,6 +64,7 @@ def login():
 
 
 @bp.route("/register", methods=["GET", "POST"])
+@limiter.limit("10 per hour", methods=["POST"])
 def register():
     """注册页面。"""
 

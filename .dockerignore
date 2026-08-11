@@ -1,0 +1,52 @@
+# .dockerignore —— 排除不需要进入镜像的文件
+# 位置：构建上下文根目录（GBU_ShareForum/）
+
+# 敏感配置（绝不进镜像）
+.env
+.env.*
+!.env.example
+
+# 数据库文件（演示数据不进生产镜像）
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
+# Python 缓存和虚拟环境
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# 日志
+*.log
+flask-server.*.log
+
+# 上传内容（运行时通过卷挂载，不打包进镜像）
+uploads/
+static/uploads/
+
+# 版本控制
+.git/
+.gitignore
+
+# IDE
+.idea/
+.vscode/
+
+# 文档和测试（可选，减小镜像体积）
+docs/
+tests/
+*.md
+!README.md
+
+# Docker 自身（避免循环复制）
+Dockerfile
+docker-compose*.yml
+.dockerignore
+
+# 临时文件
+*.bak
+*.tmp
+*.swp

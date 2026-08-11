@@ -155,85 +155,9 @@ def _fetch_context(post_id, trigger_comment_id, max_comments=6, max_branch_comme
     if author is not None:
         post["username"] = author["username"]
 
-    from contextlib import closing
-    with closing(db.get_db_connection()) as conn:
-        ancestors = []
-        seen_ids = {int(trigger_comment_id)}
-        cursor_id = int(trigger_comment_id)
-        for _ in range(4):
-            row = conn.execute(
-                """
-                SELECT c.id, c.parent_id, c.content, u.username
-                FROM comments c JOIN users u ON u.id = c.user_id
-                WHERE c.id = ? AND c.post_id = ?
-                  AND COALESCE(c.private_to_mentions, 0) = 0
-                """,
-                (cursor_id, post_id),
-            ).fetchone()
-            if row is None or row["parent_id"] is None:
-                break
-            cursor_id = int(row["parent_id"])
-            if cursor_id in seen_ids:
-                break
-            seen_ids.add(cursor_id)
-            parent = conn.execute(
-                """
-                SELECT c.id, c.parent_id, c.content, u.username
-                FROM comments c JOIN users u ON u.id = c.user_id
-                WHERE c.id = ? AND c.post_id = ?
-                  AND COALESCE(c.private_to_mentions, 0) = 0
-                """,
-                (cursor_id, post_id),
-            ).fetchone()
-            if parent is None:
-                break
-            ancestors.append(dict(parent))
-
-        branch_rows = conn.execute(
-            """
-            WITH RECURSIVE descendants(id, depth) AS (
-                SELECT ?, 0
-                UNION ALL
-                SELECT c.id, descendants.depth + 1
-                FROM comments c JOIN descendants ON c.parent_id = descendants.id
-                WHERE c.post_id = ?
-                  AND COALESCE(c.private_to_mentions, 0) = 0
-                  AND descendants.depth < 3
-            )
-            SELECT c.id, c.parent_id, c.content, u.username
-            FROM comments c JOIN users u ON u.id = c.user_id
-            JOIN descendants ON descendants.id = c.id
-            WHERE c.id != ?
-            ORDER BY c.id ASC
-            LIMIT ?
-            """,
-            (trigger_comment_id, post_id, trigger_comment_id, max_branch_comments),
-        ).fetchall()
-
-        branch = list(reversed(ancestors))
-        branch_ids = {item["id"] for item in branch}
-        for row in branch_rows:
-            comment = dict(row)
-            if comment["id"] not in branch_ids:
-                branch.append(comment)
-                branch_ids.add(comment["id"])
-
-        rows = conn.execute(
-            """
-            SELECT c.id, c.parent_id, c.content, u.username
-            FROM comments c JOIN users u ON u.id = c.user_id
-            WHERE c.post_id = ?
-              AND COALESCE(c.private_to_mentions, 0) = 0
-            ORDER BY c.id DESC
-            LIMIT ?
-            """,
-            (post_id, max_comments + len(branch_ids) + 1),
-        ).fetchall()
-
-    recent = [
-        dict(row) for row in reversed(rows)
-        if row["id"] not in branch_ids and row["id"] != trigger_comment_id
-    ][:max_comments]
+    branch, recent = db.get_comment_branch_and_recent(
+        post_id, trigger_comment_id, max_comments, max_branch_comments,
+    )
     return post, branch, recent
 
 
@@ -282,17 +206,7 @@ def _reply_mode(post_id, user_id, comment_id, text):
         return intent, "serious"
 
     bot_id = db.get_or_create_bot_user()
-    from contextlib import closing
-    with closing(db.get_db_connection()) as conn:
-        prior = conn.execute(
-            """
-            SELECT 1
-            FROM comments c JOIN comment_mentions m ON m.comment_id = c.id
-            WHERE c.post_id = ? AND c.user_id = ? AND m.user_id = ? AND c.id < ?
-            LIMIT 1
-            """,
-            (post_id, user_id, bot_id, comment_id),
-        ).fetchone()
+    prior = db.has_prior_bot_mention(post_id, user_id, bot_id, comment_id)
     return intent, "serious" if prior else "playful"
 
 

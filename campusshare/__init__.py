@@ -1,9 +1,9 @@
 """CampusShare 应用工厂。
 
-真正 的 create_app() 工厂模式：
+create_app() 工厂模式：
 1. 加载配置
-2. 初始化扩展
-3. 初始化数据库（不在 import 时执行）
+2. 初始化扩展（SQLAlchemy、Alembic、limiter）
+3. 创建数据库表（仅新库）+ 启用 WAL
 4. 注册 before_request / context_processor / template filter
 5. 注册 blueprint
 6. 注册安全头、健康检查、CLI 命令
@@ -13,7 +13,6 @@
 
 import os
 import secrets
-from contextlib import closing
 from pathlib import Path
 
 from flask import Flask, flash, jsonify, redirect, request, session, url_for
@@ -61,45 +60,6 @@ def _load_local_env(env_path):
             os.environ[key] = value
 
 
-def _init_database():
-    """初始化 SQLite 数据库（迁移期间保留）。"""
-    if hasattr(_db_module, "init_db_if_needed"):
-        _db_module.init_db_if_needed()
-        return
-
-    database_path = getattr(_db_module, "DATABASE_PATH", BASE_DIR / "campus_notes.db")
-    database_path = Path(database_path)
-    if not database_path.exists():
-        if hasattr(_db_module, "init_db"):
-            _db_module.init_db()
-            return
-        raise RuntimeError("database.py 中没有 init_db()，无法初始化数据库。")
-
-
-def _init_extra_tables():
-    """额外的轻量表：签名表、关注表（迁移期间保留）。"""
-    with closing(_db_module.get_db_connection()) as conn:
-        conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS user_profiles (
-                user_id INTEGER PRIMARY KEY,
-                signature TEXT NOT NULL DEFAULT '',
-                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
-            );
-            CREATE TABLE IF NOT EXISTS follows (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                follower_id INTEGER NOT NULL,
-                following_id INTEGER NOT NULL,
-                created_at TIMESTAMP NOT NULL DEFAULT (datetime('now', 'localtime')),
-                FOREIGN KEY(follower_id) REFERENCES users(id) ON DELETE CASCADE,
-                FOREIGN KEY(following_id) REFERENCES users(id) ON DELETE CASCADE,
-                UNIQUE(follower_id, following_id)
-            );
-            """
-        )
-        conn.commit()
-
-
 def create_app(config_name=None):
     """应用工厂入口。
 
@@ -134,22 +94,37 @@ def create_app(config_name=None):
     app.config.setdefault("JSON_AS_ASCII", False)
 
     # 4. 初始化扩展
-    # SQLAlchemy + Flask-Migrate（新数据层，与 database.py 并行运行）
+    # 如果未通过 DATABASE_URL 指定外部数据库，则同步 SQLAlchemy URI 与
+    # database.DATABASE_PATH，确保 ORM 和旧 SQLite 连接指向同一文件。
+    if not os.environ.get("DATABASE_URL"):
+        _db_path = getattr(_db_module, "DATABASE_PATH", BASE_DIR / "campus_notes.db")
+        app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{_db_path}"
+
     db.init_app(app)
     migrate.init_app(app, db)
 
     # 导入模型确保注册到 metadata
     with app.app_context():
         from . import models  # noqa: F401
+        # 仅在数据库为空（无表）时调用 create_all()，避免与已有索引冲突。
+        # 已有数据库的 schema 变更通过 Alembic 迁移管理。
+        from sqlalchemy import inspect as sa_inspect
+        inspector = sa_inspect(db.engine)
+        existing_tables = inspector.get_table_names()
+        if not existing_tables:
+            db.create_all()
+        # 启用 SQLite WAL 模式，提升并发读写性能
+        with db.engine.connect() as conn:
+            conn.execute(db.text("PRAGMA journal_mode = WAL"))
+            conn.execute(db.text("PRAGMA synchronous = NORMAL"))
+            conn.commit()
+
+    # 注册 Flask app 引用到 database 模块，使服务层函数在请求外也可调用
+    if hasattr(_db_module, "_set_flask_app"):
+        _db_module._set_flask_app(app)
 
     # 限流（始终初始化；通过 RATELIMIT_ENABLED 控制是否生效）
     limiter.init_app(app)
-
-    # 5. 初始化数据库（迁移期间保留 SQLite 逻辑）
-    if not app.config.get("TESTING") or True:
-        # 测试模式下也需要初始化（测试通过覆盖 DATABASE_PATH 来隔离）
-        _init_database()
-        _init_extra_tables()
 
     # 6. 创建上传目录
     for upload_dir in (

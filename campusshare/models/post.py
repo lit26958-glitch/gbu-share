@@ -74,7 +74,7 @@ class Tag(db.Model):
 
     # ---- 关系 ----
     posts: Mapped[list["Post"]] = relationship(
-        secondary=post_tags, back_populates="tags",
+        secondary=post_tags, back_populates="tags_rel",
     )
 
     def __repr__(self) -> str:
@@ -163,7 +163,7 @@ class Post(db.Model):
     )
 
     # ---- 关系 ----
-    author: Mapped["User"] = relationship(back_populates="posts")
+    author: Mapped["User"] = relationship(back_populates="posts", foreign_keys="[Post.user_id]")
     deleted_by_user: Mapped[Optional["User"]] = relationship(
         foreign_keys="[Post.deleted_by]",
     )

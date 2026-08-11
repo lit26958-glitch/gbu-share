@@ -10,9 +10,7 @@
 """
 
 import json
-import secrets
 import sys
-from datetime import datetime, timedelta, timezone
 
 import click
 from flask import Flask
@@ -21,6 +19,10 @@ from flask.cli import with_appcontext
 
 def register_cli_commands(app: Flask):
     """注册所有 CLI 命令。"""
+
+    # 注册 likes 数据拆分迁移命令
+    from campusshare.migrations_data.split_likes import migrate_likes_command
+    app.cli.add_command(migrate_likes_command)
 
     @app.cli.command("create-admin")
     @click.option("--student-no", required=True, help="学号")
@@ -36,29 +38,13 @@ def register_cli_commands(app: Flask):
             click.echo(f"学号 {student_no} 已存在，跳过创建。")
             # 确保已有用户是管理员
             if not db.is_admin(existing["id"]):
-                from contextlib import closing
-                with closing(db.get_db_connection()) as conn:
-                    conn.execute(
-                        "UPDATE users SET is_admin = 1, role = 'admin' WHERE id = ?",
-                        (existing["id"],),
-                    )
-                    conn.commit()
+                db.set_user_role(existing["id"], "admin")
                 click.echo(f"已将用户 {username} 升级为站点管理员。")
             return
 
         # 直接创建管理员（绕过邀请码流程）
-        from contextlib import closing
-        password_hash = db.generate_password_hash(password)
-        with closing(db.get_db_connection()) as conn:
-            cursor = conn.execute(
-                """
-                INSERT INTO users (student_no, username, password_hash, is_admin, role)
-                VALUES (?, ?, ?, 1, 'admin')
-                """,
-                (student_no, username, password_hash),
-            )
-            conn.commit()
-            user_id = cursor.lastrowid
+        user_id = db.create_user(student_no, username, password)
+        db.set_user_role(user_id, "admin")
 
         click.echo(f"站点管理员已创建：{username}（学号 {student_no}，ID {user_id}）")
 
@@ -71,25 +57,11 @@ def register_cli_commands(app: Flask):
     def invites_issue(role, count, ttl_hours, created_by):
         """生成邀请码。"""
         import database as db
-        from contextlib import closing
 
         codes = []
-        expires_at = datetime.now(timezone.utc) + timedelta(hours=ttl_hours)
-
-        with closing(db.get_db_connection()) as conn:
-            for _ in range(count):
-                code = secrets.token_urlsafe(16)
-                # 只保存哈希
-                code_hash = __import__("hashlib").sha256(code.encode()).hexdigest()
-                conn.execute(
-                    """
-                    INSERT INTO admin_invite_codes (code, role, created_by, expires_at)
-                    VALUES (?, ?, ?, ?)
-                    """,
-                    (code, role, created_by, expires_at.strftime("%Y-%m-%d %H:%M:%S")),
-                )
-                codes.append(code)
-            conn.commit()
+        for _ in range(count):
+            code = db.create_admin_invite_code(created_by, role, ttl_hours)
+            codes.append(code)
 
         click.echo(f"已生成 {count} 个 {role} 邀请码（有效期 {ttl_hours} 小时）：")
         for code in codes:

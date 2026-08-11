@@ -14,9 +14,8 @@
 """
 
 import hashlib
-from contextlib import closing
 
-import database as db
+from campusshare.services.user_service import is_admin, is_system_tree_hole_user
 
 from .constants import ANONYMOUS_TAG
 from .tags import split_post_tags
@@ -83,7 +82,7 @@ def _can_see_real_identity(author_user_id, viewer_user_id):
         return False
     if viewer_user_id is not None and int(viewer_user_id) == int(author_user_id):
         return True
-    if db.is_admin(viewer_user_id):
+    if is_admin(viewer_user_id):
         return True
     return False
 
@@ -103,7 +102,7 @@ def mask_post_for_view(post_dict, viewer_user_id):
     # 表白墙模式：树洞贴的真实作者就是「🌳 树洞君」系统账号，本身就是公开身份，
     # 不需要 mask（也不应该 mask —— 否则首页瀑布流上每张树洞卡片都变成"路过的#XXXX"，
     # 反而失去了"统一由树洞君代发"的视觉锚点）。
-    if db.is_system_tree_hole_user(author_id):
+    if is_system_tree_hole_user(author_id):
         return post_dict
 
     # 兼容路径：以前用户直接用匿名 tag 发的老帖，作者是真实用户。
@@ -185,16 +184,8 @@ def _scrub_anonymous_from_ai_context(raw_context):
     if not candidate_ids:
         return raw_context
 
-    anon_post_ids = set()
-    with closing(db.get_db_connection()) as conn:
-        placeholders = ",".join("?" * len(candidate_ids))
-        rows = conn.execute(
-            f"SELECT id, tags FROM posts WHERE id IN ({placeholders})",
-            list(candidate_ids),
-        ).fetchall()
-        for row in rows:
-            if ANONYMOUS_TAG in split_post_tags(row["tags"] or ""):
-                anon_post_ids.add(row["id"])
+    import database as db
+    anon_post_ids = db.get_anonymous_post_ids(list(candidate_ids))
 
     if not anon_post_ids:
         return raw_context

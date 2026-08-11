@@ -10,8 +10,6 @@
 blueprints/tree_hole.py。
 """
 
-from contextlib import closing
-
 from flask import (
     Blueprint,
     flash,
@@ -23,6 +21,7 @@ from flask import (
 )
 
 import database as db
+from campusshare.services.admin_service import get_dashboard_stats
 
 from app_utils.ban import ban_content_signature
 from app_utils.notifications import notification_actor_name, notify_admins
@@ -49,54 +48,20 @@ def dashboard():
         flash("只有管理员可以访问管理后台")
         return redirect(url_for("core.index"))
 
-    with closing(db.get_db_connection()) as conn:
-        post_columns = {
-            row["name"] for row in conn.execute("PRAGMA table_info(posts)")
-        }
-        file_count_sql = "SELECT 0 AS count"
+    dashboard_data = get_dashboard_stats()
 
-        if "attachment_path" in post_columns:
-            file_count_sql = """
-                SELECT COUNT(*) AS count
-                FROM posts
-                WHERE attachment_path IS NOT NULL
-                  AND attachment_path != ''
-            """
+    stats = {
+        "users": dashboard_data["users"],
+        "posts": dashboard_data["posts"],
+        "comments": dashboard_data["comments"],
+        "announcements": dashboard_data["announcements"],
+        "likes": dashboard_data["likes"],
+        "files": dashboard_data["files"],
+        "reports": db.count_pending_reports(),
+    }
 
-        stats = {
-            "users": conn.execute("SELECT COUNT(*) AS count FROM users").fetchone()["count"],
-            "posts": conn.execute("SELECT COUNT(*) AS count FROM posts").fetchone()["count"],
-            "comments": conn.execute("SELECT COUNT(*) AS count FROM comments").fetchone()["count"],
-            "announcements": conn.execute("SELECT COUNT(*) AS count FROM announcements").fetchone()["count"],
-            "likes": conn.execute("SELECT COUNT(*) AS count FROM likes").fetchone()["count"],
-            "files": conn.execute(file_count_sql).fetchone()["count"],
-            "reports": db.count_pending_reports(),
-        }
-
-        recent_posts = conn.execute(
-            """
-            SELECT posts.id, posts.title, posts.created_at, users.username
-            FROM posts
-            JOIN users ON posts.user_id = users.id
-            ORDER BY posts.created_at DESC, posts.id DESC
-            LIMIT 8
-            """
-        ).fetchall()
-
-        recent_comments = conn.execute(
-            """
-            SELECT
-                comments.id,
-                comments.post_id,
-                comments.content,
-                comments.created_at,
-                users.username
-            FROM comments
-            JOIN users ON comments.user_id = users.id
-            ORDER BY comments.created_at DESC, comments.id DESC
-            LIMIT 8
-            """
-        ).fetchall()
+    recent_posts = dashboard_data["recent_posts"]
+    recent_comments = dashboard_data["recent_comments"]
 
     pinned_announcements = []
     for item in rows_to_list(db.get_pinned_announcements(limit=3)):
@@ -117,8 +82,8 @@ def dashboard():
     return render_template(
         "admin_dashboard.html",
         stats=stats,
-        recent_posts=rows_to_list(recent_posts),
-        recent_comments=rows_to_list(recent_comments),
+        recent_posts=recent_posts,
+        recent_comments=recent_comments,
         recent_reports=rows_to_list(db.get_recent_reports(limit=8)),
         pinned_announcements=pinned_announcements,
         topic_pins=rows_to_list(db.get_all_topic_pins(limit=30)),

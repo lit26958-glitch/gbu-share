@@ -114,11 +114,9 @@ except ImportError:
     print("=" * 60)
     raise
 
-# 加载数据库同学编写的数据库操作文件。这个文件提供了用户注册、
-# 登录校验、帖子增删查等基础功能。首次运行时会自动创建数据库文件。
+# 加载数据库操作模块。数据库初始化由 create_app() 中的 db.create_all() 处理。
 try:
     import database as db
-    db.init_db_if_needed()
     print("[控制层] 数据库模块加载完成")
 except ImportError:
     print("=" * 60)

@@ -20,11 +20,13 @@ class TreeHoleStatus(enum.Enum):
     """树洞投稿状态。
 
     - ``pending``：待审核。
+    - ``in_review``：审核中（已认领，尚未给出结论）。
     - ``approved``：已通过，``post_id`` 指向新建的帖子。
     - ``rejected``：已驳回，``reject_reason`` 记录原因。
     """
 
     pending = "pending"
+    in_review = "in_review"
     approved = "approved"
     rejected = "rejected"
 
@@ -79,6 +81,10 @@ class TreeHoleSubmission(db.Model):
         default=func.now(), server_default=func.now(),
     )
     reviewed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
+    # 认领审核的时间（status=in_review 时写入，释放时清空）
+    in_review_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True,
     )
 

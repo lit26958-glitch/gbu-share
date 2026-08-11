@@ -11,9 +11,7 @@
 所以可以重复执行；已经播种过的不会重复创建。
 """
 
-import sqlite3
 import sys
-from contextlib import closing
 from pathlib import Path
 
 # 让 import database 成功
@@ -84,12 +82,7 @@ def uid(username):
 # =====================================================
 
 def title_exists(title):
-    with closing(db.get_db_connection()) as conn:
-        row = conn.execute(
-            "SELECT id FROM posts WHERE title = ? LIMIT 1",
-            (title,),
-        ).fetchone()
-        return row["id"] if row else None
+    return db.get_post_id_by_title(title)
 
 
 def seed_post(author, title, content, tag, comments=None, likers=None):
@@ -666,15 +659,11 @@ def run_scripts():
 
 def seed_announcements():
     """admin 发 2 条公告，其中 1 条置顶。"""
-    from contextlib import closing as _closing
     admin_id = uid("francis")
 
     # 公告也按标题幂等
-    with _closing(db.get_db_connection()) as conn:
-        existing_titles = {
-            r["title"]
-            for r in conn.execute("SELECT title FROM announcements").fetchall()
-        }
+    existing_anns = db.get_all_announcements()
+    existing_titles = {a["title"] for a in existing_anns}
 
     PINNED = "【演示日 / 6.17】CampusShare 功能速览"
     NORMAL = "暑期社区行为规范小提醒"
@@ -773,17 +762,9 @@ VIEW_BOOST = {
 
 
 def seed_views():
-    from contextlib import closing as _closing
     updated = 0
-    with _closing(db.get_db_connection()) as conn:
-        for prefix, views in VIEW_BOOST.items():
-            cur = conn.execute(
-                "UPDATE posts SET view_count = ? WHERE title LIKE ? || '%'",
-                (views, prefix),
-            )
-            if cur.rowcount:
-                updated += cur.rowcount
-        conn.commit()
+    for prefix, views in VIEW_BOOST.items():
+        updated += db.set_view_count_by_title_prefix(prefix, views)
     print(f"  已写入浏览量到 {updated} 条帖子")
 
 
@@ -909,8 +890,6 @@ def _approve_existing_pending_seed():
 
 def seed_tree_holes():
     """用「树洞君」代发若干条树洞贴 + 实名/投稿人混搭评论。"""
-    from contextlib import closing as _closing
-
     reviewer_id = uid("树洞君小桃")
     sys_uid = db.get_or_create_tree_hole_system_user()
 
@@ -920,12 +899,7 @@ def seed_tree_holes():
         prefix = content[:20]
 
         # 幂等：(submitter, 内容前缀) 已存在则跳过整条剧本
-        with _closing(db.get_db_connection()) as conn:
-            existing = conn.execute(
-                """SELECT id, post_id, status FROM tree_hole_submissions
-                   WHERE submitter_id = ? AND content LIKE ? || '%'""",
-                (submitter_id, prefix),
-            ).fetchone()
+        existing = db.get_tree_hole_submission_by_content_prefix(submitter_id, prefix)
         if existing:
             print(f"  - 跳过（已存在）：{prefix[:18]}…")
             continue
@@ -1013,31 +987,22 @@ POLL_VOTES = [
 
 def seed_poll():
     """给「调研」帖挂一个 polls 投票 + 多人投票（演示投票组件）。"""
-    from contextlib import closing as _closing
-
     post_id = title_exists(POLL_POST_TITLE)
     if not post_id:
         print(f"  ! 找不到目标帖：{POLL_POST_TITLE}（跳过投票）")
         return
 
     # 幂等：如果已经挂过投票，跳过
-    with _closing(db.get_db_connection()) as conn:
-        existing = conn.execute(
-            "SELECT id FROM polls WHERE post_id = ?", (post_id,),
-        ).fetchone()
-        if existing:
-            print(f"  - 跳过（该帖已有投票，id={existing['id']}）")
-            return
+    existing = db.get_poll_by_post_id(post_id)
+    if existing:
+        print(f"  - 跳过（该帖已有投票，id={existing['id']}）")
+        return
 
     poll_id = db.create_poll(post_id, POLL_QUESTION, POLL_OPTIONS)
 
     # 把 option_id 顺序映射出来
-    with _closing(db.get_db_connection()) as conn:
-        option_rows = conn.execute(
-            "SELECT id FROM poll_options WHERE poll_id = ? ORDER BY sort_order, id",
-            (poll_id,),
-        ).fetchall()
-    option_ids = [r["id"] for r in option_rows]
+    poll_data = db.get_poll_by_id(poll_id)
+    option_ids = [o["id"] for o in poll_data["options"]]
 
     cast = 0
     for voter, idx in POLL_VOTES:
@@ -1057,41 +1022,23 @@ def seed_pending_report():
 
     选这条相对中性，演示时 admin 看到原文可以直接「驳回」演示「驳回 → 通知举报人」链路。
     """
-    from contextlib import closing as _closing
+    post_id = db.get_post_id_by_title("考研一整套二手资料，便宜出")
+    if not post_id:
+        print("  ! 找不到目标帖（跳过举报）")
+        return
 
-    with _closing(db.get_db_connection()) as conn:
-        post_row = conn.execute(
-            "SELECT id FROM posts WHERE title = '考研一整套二手资料，便宜出'",
-        ).fetchone()
-        if not post_row:
-            print("  ! 找不到目标帖（跳过举报）")
-            return
+    comment_id = db.get_first_comment_id_by_post_and_user(post_id, uid("林深"))
+    if not comment_id:
+        print("  ! 找不到目标评论（跳过举报）")
+        return
 
-        comment_row = conn.execute(
-            """
-            SELECT id FROM comments
-            WHERE post_id = ? AND user_id = ?
-            ORDER BY id ASC LIMIT 1
-            """,
-            (post_row["id"], uid("林深")),
-        ).fetchone()
-        if not comment_row:
-            print("  ! 找不到目标评论（跳过举报）")
-            return
+    # 幂等：已经被同一个人举报过则跳过
+    already = db.get_report_by_comment_and_reporter(comment_id, uid("user1"))
+    if already:
+        print(f"  - 跳过（已有举报，report_id={already['id']}）")
+        return
 
-        # 幂等：已经被同一个人举报过则跳过
-        already = conn.execute(
-            """
-            SELECT id FROM reports
-            WHERE target_type='comment' AND target_id=? AND reporter_id=?
-            """,
-            (comment_row["id"], uid("user1")),
-        ).fetchone()
-        if already:
-            print(f"  - 跳过（已有举报，report_id={already['id']}）")
-            return
-
-    rep_id = db.create_report("comment", comment_row["id"], uid("user1"), REPORT_REASON)
+    rep_id = db.create_report("comment", comment_id, uid("user1"), REPORT_REASON)
     print(f"  ✓ 已生成 pending 举报（report_id={rep_id}），可登 25100081 → /admin 处理")
 
 
@@ -1137,8 +1084,6 @@ BOT_DEMO_TRIGGERS = [
 
 def seed_bot_demo():
     """让 user1 / 麦麦 在 2 帖里 @小浪，bot 各回一条。"""
-    from contextlib import closing as _closing
-
     bot_uid = db.get_or_create_bot_user()
 
     for trig in BOT_DEMO_TRIGGERS:
@@ -1148,11 +1093,7 @@ def seed_bot_demo():
             continue
 
         # 幂等：bot 已经在这帖说过话就跳过整条剧本
-        with _closing(db.get_db_connection()) as conn:
-            already = conn.execute(
-                "SELECT id FROM comments WHERE post_id = ? AND user_id = ? LIMIT 1",
-                (post_id, bot_uid),
-            ).fetchone()
+        already = db.get_first_comment_id_by_post_and_user(post_id, bot_uid)
         if already:
             print(f"  - 跳过（bot 已回复过该帖）：{trig['post_title'][:24]}")
             continue
@@ -1197,21 +1138,12 @@ def seed_bot_demo():
 
 def seed_pending_tree_hole():
     """user1 投一条树洞，pending 状态，留给 25100086 树洞 admin 审。"""
-    from contextlib import closing as _closing
-
-    with _closing(db.get_db_connection()) as conn:
-        # 幂等：相同投稿人 + 内容前缀已存在则跳过
-        prefix = TREE_HOLE_SUBMISSION[:20]
-        already = conn.execute(
-            """
-            SELECT id, status FROM tree_hole_submissions
-            WHERE submitter_id = ? AND content LIKE ? || '%'
-            """,
-            (uid("user1"), prefix),
-        ).fetchone()
-        if already:
-            print(f"  - 跳过（已有同投稿，sub_id={already['id']}, status={already['status']}）")
-            return
+    # 幂等：相同投稿人 + 内容前缀已存在则跳过
+    prefix = TREE_HOLE_SUBMISSION[:20]
+    already = db.get_tree_hole_submission_by_content_prefix(uid("user1"), prefix)
+    if already:
+        print(f"  - 跳过（已有同投稿，sub_id={already['id']}, status={already['status']}）")
+        return
 
     sub_id = db.create_tree_hole_submission(uid("user1"), TREE_HOLE_SUBMISSION, is_anonymous=True)
     print(f"  ✓ 已生成 pending 树洞投稿（sub_id={sub_id}），可登 25100086 → /admin/tree-hole 审")
@@ -1250,24 +1182,18 @@ def main():
     seed_bot_demo()
 
     print("\n== 3. 各专题帖子分布 ==")
-    with closing(db.get_db_connection()) as conn:
-        rows = conn.execute(
-            "SELECT tags, COUNT(*) AS c FROM posts GROUP BY tags ORDER BY tags"
-        ).fetchall()
-        for r in rows:
-            print(f"  {r['tags']:<12}  {r['c']} 帖")
-        total_p = conn.execute("SELECT COUNT(*) FROM posts").fetchone()[0]
-        total_c = conn.execute("SELECT COUNT(*) FROM comments").fetchone()[0]
-        total_l = conn.execute("SELECT COUNT(*) FROM likes").fetchone()[0]
+    for row in db.get_post_tag_distribution():
+        print(f"  {row['tags']:<12}  {row['count']} 帖")
+    total_p = db.count_all_posts()
+    total_c = db.count_all_comments()
+    total_l = db.count_all_likes()
     print(f"\n  TOTAL: posts={total_p}, comments={total_c}, likes={total_l}")
 
     print("\n== 4. 13 个主题覆盖检查 ==")
-    with closing(db.get_db_connection()) as conn:
-        rows = conn.execute("SELECT DISTINCT tags FROM posts").fetchall()
-        present_tag_words = set()
-        for r in rows:
-            for part in str(r["tags"]).split("、"):
-                present_tag_words.add(part.strip())
+    present_tag_words = set()
+    for tags_str in db.get_distinct_post_tags():
+        for part in str(tags_str).split("、"):
+            present_tag_words.add(part.strip())
     missing = [t for t in POST_TAGS if t not in present_tag_words]
     if missing:
         print(f"  ⚠ 仍缺帖的专题：{missing}")

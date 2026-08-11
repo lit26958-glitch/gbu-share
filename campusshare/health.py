@@ -27,10 +27,9 @@ def register_health_checks(app: Flask):
 
         # --- 数据库检查 ---
         try:
-            import database as db
-            from contextlib import closing
-            with closing(db.get_db_connection()) as conn:
-                conn.execute("SELECT 1").fetchone()
+            from campusshare.extensions import db
+
+            db.session.execute(db.text("SELECT 1"))
             checks["database"] = "ok"
         except Exception as e:
             checks["database"] = f"error: {e}"

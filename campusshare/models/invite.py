@@ -47,8 +47,9 @@ class InviteCode(db.Model):
     )
 
     # 绑定的学号：仅该学号注册时可使用此邀请码
+    # 索引由 __table_args__ 中的 idx_invite_codes_bound_student_no 提供
     bound_student_no: Mapped[str] = mapped_column(
-        String(32), nullable=False, index=True,
+        String(32), nullable=False,
     )
 
     # 注册后授予的角色

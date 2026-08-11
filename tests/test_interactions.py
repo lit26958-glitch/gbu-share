@@ -45,7 +45,7 @@ os.environ["AI_ENABLED"] = "0"
 # 临时数据库文件
 _tmp_db_fd, _tmp_db_path = tempfile.mkstemp(prefix="campus_test_", suffix=".db")
 os.close(_tmp_db_fd)
-# 先删掉空文件，让 init_db_if_needed 走"不存在 → 建表"的分支
+# 先删掉空文件，让 create_app() 中的 db.create_all() 走"不存在 → 建表"的分支
 os.unlink(_tmp_db_path)
 
 # 注入临时路径必须在 import app 之前
@@ -251,7 +251,7 @@ def test_register_admin_with_role_mismatched_invite_fails():
 
     # 邀请码应当仍未被消费（因为 role 检查发生在 UPDATE 之前）
     refreshed = db.list_admin_invite_codes(limit=5)
-    found = next((c for c in refreshed if c["code"] == site_code), None)
+    found = next((c for c in refreshed if c["code"] == db.hash_invite_code(site_code)), None)
     assert found is not None and found["status"] == "unused", \
         f"错配 role 不应消费码，实际 {found and found['status']}"
 
@@ -275,7 +275,7 @@ def test_register_admin_with_invite_succeeds_and_is_admin():
 
     # 邀请码应当被标记为已用
     refreshed = db.list_admin_invite_codes(limit=5)
-    used = next((c for c in refreshed if c["code"] == site_code), None)
+    used = next((c for c in refreshed if c["code"] == db.hash_invite_code(site_code)), None)
     assert used and used["status"] == "used", "邀请码应已标记为 used"
     assert used["used_by_name"] == "管理员3", \
         f"used_by 回填错误，期望 '管理员3'，实际 {used['used_by_name']!r}"
@@ -544,16 +544,7 @@ def test_edit_anonymous_post_is_rejected():
         tags=["匿名树洞"],
     )
     # 把投稿映射写进去，模拟真实投稿人
-    with closing(db.get_db_connection()) as conn:
-        conn.execute(
-            """
-            INSERT INTO tree_hole_submissions
-                (submitter_id, content, is_anonymous, status, post_id, reviewed_at)
-            VALUES (?, ?, 1, 'approved', ?, datetime('now', 'localtime'))
-            """,
-            (real_submitter_id, "测试内容", th_post_id),
-        )
-        conn.commit()
+    db.seed_approved_tree_hole_submission(real_submitter_id, "测试内容", th_post_id)
 
     # 真实投稿人尝试编辑 → 拒绝
     client = make_client()
@@ -1378,16 +1369,7 @@ def test_tree_hole_post_rejects_mention_and_private():
         content="测试匿名内容",
         tags=["匿名树洞"],
     )
-    with closing(db.get_db_connection()) as conn:
-        conn.execute(
-            """
-            INSERT INTO tree_hole_submissions
-                (submitter_id, content, is_anonymous, status, post_id, reviewed_at)
-            VALUES (?, ?, 1, 'approved', ?, datetime('now', 'localtime'))
-            """,
-            (submitter_id, "测试匿名内容", th_post_id),
-        )
-        conn.commit()
+    db.seed_approved_tree_hole_submission(submitter_id, "测试匿名内容", th_post_id)
 
     # B 尝试在树洞贴里 @ A → 拒绝
     client = make_client()
@@ -1918,16 +1900,9 @@ def test_ai_context_masks_tree_hole_submitter_identity():
         content="匿名正文：我有个不愿署名的秘密。",
         tags=["匿名树洞"],
     )
-    with closing(db.get_db_connection()) as conn:
-        conn.execute(
-            """
-            INSERT INTO tree_hole_submissions
-                (submitter_id, content, is_anonymous, status, post_id, reviewed_at)
-            VALUES (?, ?, 1, 'approved', ?, datetime('now', 'localtime'))
-            """,
-            (submitter_id, "匿名正文：我有个不愿署名的秘密。", th_post_id),
-        )
-        conn.commit()
+    db.seed_approved_tree_hole_submission(
+        submitter_id, "匿名正文：我有个不愿署名的秘密。", th_post_id,
+    )
 
     db.create_comment(
         th_post_id, submitter_id,

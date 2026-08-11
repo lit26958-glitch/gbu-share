@@ -29,12 +29,15 @@ from campusshare.extensions import db
 
 
 class ReportStatus(enum.Enum):
-    """举报处理状态。"""
+    """举报处理状态。
+
+    枚举值与旧 schema.sql 保持一致，确保前端模板和测试兼容。
+    """
 
     pending = "pending"        # 待处理
-    reviewing = "reviewing"    # 审核中
-    resolved = "resolved"      # 已处理（采取了措施）
-    dismissed = "dismissed"    # 已驳回（无需处理）
+    reviewing = "in_review"    # 审核中（旧值: in_review）
+    resolved = "deleted"       # 已处理-删除内容（旧值: deleted）
+    dismissed = "rejected"     # 已驳回（旧值: rejected）
 
 
 class ReportAction(enum.Enum):

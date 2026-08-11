@@ -96,10 +96,12 @@ class User(db.Model):
         back_populates="user", uselist=False, cascade="all, delete-orphan",
     )
     posts: Mapped[list["Post"]] = relationship(
-        back_populates="author", cascade="all, delete-orphan",
+        back_populates="author", foreign_keys="[Post.user_id]",
+        cascade="all, delete-orphan",
     )
     comments: Mapped[list["Comment"]] = relationship(
-        back_populates="author", cascade="all, delete-orphan",
+        back_populates="author", foreign_keys="[Comment.user_id]",
+        cascade="all, delete-orphan",
     )
     post_likes: Mapped[list["PostLike"]] = relationship(
         back_populates="user", cascade="all, delete-orphan",
@@ -137,7 +139,8 @@ class User(db.Model):
         foreign_keys="[TreeHoleSubmission.reviewer_id]", back_populates="reviewer",
     )
     announcements: Mapped[list["Announcement"]] = relationship(
-        back_populates="author", cascade="all, delete-orphan",
+        foreign_keys="[Announcement.author_id]", back_populates="author",
+        cascade="all, delete-orphan",
     )
     invite_codes_created: Mapped[list["InviteCode"]] = relationship(
         foreign_keys="[InviteCode.created_by]", back_populates="creator",

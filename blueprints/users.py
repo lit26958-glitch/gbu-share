@@ -12,12 +12,10 @@
 - GET  /notifications/<int:notif_id>    -> users.open_notification  （标已读 + 跳目标）
 - POST /notifications/read              -> users.mark_notifications_read  （可选 type=）
 
-签名 / 关注 / 关注列表 这几个 DB helper 是用户子系统专用的，没有跨 blueprint 调用，
-直接定义在本模块。
+签名 / 关注 / 关注列表 已迁移到 services 层（user_service / follow_service）。
 """
 
 from collections import defaultdict
-from contextlib import closing
 
 from flask import (
     Blueprint,
@@ -30,6 +28,15 @@ from flask import (
 )
 
 import database as db
+from campusshare.services.user_service import get_signature, update_signature
+from campusshare.services.follow_service import (
+    follow_user,
+    unfollow_user,
+    is_following,
+    get_follow_counts,
+    get_following_users as _get_following_users,
+    get_follower_users as _get_follower_users,
+)
 
 from app_utils.anonymity import is_anonymous_post
 from app_utils.avatars import (
@@ -58,176 +65,24 @@ from app_utils.uploads import (
 bp = Blueprint("users", __name__)
 
 
-# =====================================================
-# 本模块私有的 DB helper
-# =====================================================
-# 这些函数只服务于 users blueprint 的路由，没有跨 blueprint 调用，
-# 因此就放在这里而不是 app_utils/。
-
-def get_signature(user_id):
-    """获取用户个性签名。"""
-
-    with closing(db.get_db_connection()) as conn:
-        row = conn.execute(
-            """
-            SELECT signature
-            FROM user_profiles
-            WHERE user_id = ?
-            """,
-            (user_id,),
-        ).fetchone()
-
-    if row is None:
-        return ""
-
-    return row["signature"]
-
-
-def set_signature(user_id, signature):
-    """设置用户个性签名。"""
-
-    signature = str(signature or "").strip()
-
-    with closing(db.get_db_connection()) as conn:
-        conn.execute(
-            """
-            INSERT INTO user_profiles (user_id, signature)
-            VALUES (?, ?)
-            ON CONFLICT(user_id)
-            DO UPDATE SET signature = excluded.signature
-            """,
-            (user_id, signature),
-        )
-        conn.commit()
-
-
-def follow_user(follower_id, following_id):
-    """关注用户。"""
-
-    if int(follower_id) == int(following_id):
-        return False
-
-    try:
-        with closing(db.get_db_connection()) as conn:
-            conn.execute(
-                """
-                INSERT INTO follows (follower_id, following_id)
-                VALUES (?, ?)
-                """,
-                (follower_id, following_id),
-            )
-            conn.commit()
-            return True
-
-    except Exception:
-        return False
-
-
-def unfollow_user(follower_id, following_id):
-    """取消关注用户。"""
-
-    with closing(db.get_db_connection()) as conn:
-        conn.execute(
-            """
-            DELETE FROM follows
-            WHERE follower_id = ?
-            AND following_id = ?
-            """,
-            (follower_id, following_id),
-        )
-        conn.commit()
-
-
-def is_following(follower_id, following_id):
-    """判断当前用户是否关注了某个用户。"""
-
-    if follower_id is None:
-        return False
-
-    with closing(db.get_db_connection()) as conn:
-        row = conn.execute(
-            """
-            SELECT id
-            FROM follows
-            WHERE follower_id = ?
-            AND following_id = ?
-            """,
-            (follower_id, following_id),
-        ).fetchone()
-
-    return row is not None
-
-
-def get_follow_counts(user_id):
-    """获取关注数和粉丝数。"""
-
-    with closing(db.get_db_connection()) as conn:
-        following_count = conn.execute(
-            """
-            SELECT COUNT(*) AS count
-            FROM follows
-            WHERE follower_id = ?
-            """,
-            (user_id,),
-        ).fetchone()["count"]
-
-        fan_count = conn.execute(
-            """
-            SELECT COUNT(*) AS count
-            FROM follows
-            WHERE following_id = ?
-            """,
-            (user_id,),
-        ).fetchone()["count"]
-
-    return following_count, fan_count
-
-
-def _follow_list_users(user_id, *, role):
-    """共用：拉「关注的人」或「粉丝」列表。role: "following" / "followers"."""
-
-    if role == "following":
-        sql = """
-            SELECT users.id, users.username, users.avatar
-            FROM follows
-            JOIN users ON follows.following_id = users.id
-            WHERE follows.follower_id = ?
-            ORDER BY follows.created_at DESC
-        """
-    else:
-        sql = """
-            SELECT users.id, users.username, users.avatar
-            FROM follows
-            JOIN users ON follows.follower_id = users.id
-            WHERE follows.following_id = ?
-            ORDER BY follows.created_at DESC
-        """
-
-    with closing(db.get_db_connection()) as conn:
-        rows = conn.execute(sql, (user_id,)).fetchall()
-
-    users = []
-
-    for row in rows_to_list(rows):
-        uid = row["id"]
-        users.append(
-            {
-                "id": uid,
-                "username": row.get("username", "未知用户"),
-                "avatar": get_user_avatar_path(uid),
-                "signature": get_signature(uid) or "这个人很懒，什么都没写~",
-            }
-        )
-
+def _get_following_users_with_avatar(user_id):
+    """关注列表：补充头像路径和签名默认值。"""
+    users = _get_following_users(user_id)
+    for u in users:
+        uid = u["id"]
+        u["avatar"] = get_user_avatar_path(uid)
+        u["signature"] = u.get("signature") or "这个人很懒，什么都没写~"
     return users
 
 
-def get_following_users(user_id):
-    return _follow_list_users(user_id, role="following")
-
-
-def get_follower_users(user_id):
-    return _follow_list_users(user_id, role="followers")
+def _get_follower_users_with_avatar(user_id):
+    """粉丝列表：补充头像路径和签名默认值。"""
+    users = _get_follower_users(user_id)
+    for u in users:
+        uid = u["id"]
+        u["avatar"] = get_user_avatar_path(uid)
+        u["signature"] = u.get("signature") or "这个人很懒，什么都没写~"
+    return users
 
 
 # =====================================================
@@ -502,7 +357,7 @@ def signature():
         return redirect(url_for("auth.login"))
 
     new_signature = request.form.get("signature", "").strip()
-    set_signature(session["user_id"], new_signature)
+    update_signature(session["user_id"], new_signature)
 
     flash("签名已更新")
     return redirect(url_for("users.profile", user_id=session["user_id"]))
@@ -607,7 +462,7 @@ def following(user_id):
     return render_template(
         "follow_list.html",
         title=f"{user.get('username', '')} 关注的人",
-        users=get_following_users(user_id),
+        users=_get_following_users_with_avatar(user_id),
         current_user_admin=db.is_admin(session.get("user_id")),
     )
 
@@ -624,6 +479,6 @@ def followers(user_id):
     return render_template(
         "follow_list.html",
         title=f"{user.get('username', '')} 的粉丝",
-        users=get_follower_users(user_id),
+        users=_get_follower_users_with_avatar(user_id),
         current_user_admin=db.is_admin(session.get("user_id")),
     )

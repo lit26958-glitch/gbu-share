@@ -6,8 +6,9 @@
   因此本模块生成的明文 code 只在创建时返回一次，之后无法从库中还原。
 - 旧 ``role`` 是字符串，新列 ``role`` 是 :class:`UserRole` 枚举。
 - 新增 ``bound_student_no`` 列（NOT NULL），绑定具体学号。
-  由于旧函数签名没有该参数，创建时从 ``created_by`` 用户查询其学号填入
-  （找不到则用空字符串）。
+  ``bound_student_no`` 是必填参数，创建时必须显式传入，并校验其与 ``role``
+  匹配的学号段一致（site_admin: 25100081-25100085，
+  tree_hole_admin: 25100086-25100090）。
 
 对外函数签名与旧 database.py 保持一致，返回 dict / 基础类型以兼容旧调用链。
 """
@@ -32,6 +33,8 @@ from campusshare.services.user_service import (
     INVITE_CODE_DEFAULT_TTL_HOURS,
     INVITE_ROLE_SITE_ADMIN,
     INVITE_ROLE_TREE_HOLE_ADMIN,
+    _is_admin_student_no,
+    _is_tree_hole_admin_student_no,
 )
 
 
@@ -71,6 +74,7 @@ def _role_label(role_value: str) -> str:
 
 def create_admin_invite_code(
     created_by: int,
+    bound_student_no: str,
     role: str,
     ttl_hours: int = INVITE_CODE_DEFAULT_TTL_HOURS,
 ) -> str:
@@ -79,8 +83,12 @@ def create_admin_invite_code(
     调用方必须先确认 ``created_by`` 是 site_admin。本函数只做写入、不校验权限，
     避免在 admin blueprint / 测试场景里耦合 session 状态。
 
+    ``bound_student_no`` 是必填参数，指定该邀请码绑定到哪个学号。注册时
+    仅该学号可使用此邀请码。同时校验 ``bound_student_no`` 与 ``role`` 匹配：
+    - site_admin → 25100081-25100085
+    - tree_hole_admin → 25100086-25100090
+
     安全设计：仅向 ``code_hash`` 列写入 SHA-256 哈希，明文只在本次返回。
-    ``bound_student_no`` 取 ``created_by`` 用户的学号（找不到则空字符串）。
     """
     if role not in (INVITE_ROLE_SITE_ADMIN, INVITE_ROLE_TREE_HOLE_ADMIN):
         raise ValueError("非法的邀请码 role")
@@ -89,11 +97,21 @@ def create_admin_invite_code(
     if not isinstance(ttl_hours, int) or ttl_hours <= 0 or ttl_hours > 24 * 30:
         raise ValueError("ttl_hours 取值范围 1-720 小时")
 
-    role_enum = _role_to_enum(role)
+    bound_student_no = str(bound_student_no or "").strip()
+    if not bound_student_no:
+        raise ValueError("bound_student_no 不能为空")
 
-    # bound_student_no：从 created_by 用户查询学号；查不到则空字符串
-    creator = db.session.get(User, created_by)
-    bound_student_no = creator.student_no if creator is not None else ""
+    # 校验 bound_student_no 与 role 匹配
+    if role == INVITE_ROLE_SITE_ADMIN and not _is_admin_student_no(bound_student_no):
+        raise ValueError(
+            "bound_student_no 不在站点管理员学号段（25100081-25100085）内"
+        )
+    if role == INVITE_ROLE_TREE_HOLE_ADMIN and not _is_tree_hole_admin_student_no(bound_student_no):
+        raise ValueError(
+            "bound_student_no 不在树洞管理员学号段（25100086-25100090）内"
+        )
+
+    role_enum = _role_to_enum(role)
 
     expires_at = datetime.utcnow() + timedelta(hours=ttl_hours)
 

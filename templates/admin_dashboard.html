@@ -107,6 +107,16 @@
                         <input type="radio" name="role" value="tree_hole_admin">
                         树洞管理员（25100086-090）
                     </label>
+                    <label class="invite-bound-label">
+                        绑定学号
+                        <input type="text"
+                               name="bound_student_no"
+                               pattern="2510008[1-9]|25100090"
+                               maxlength="8"
+                               required
+                               placeholder="如 25100082"
+                               title="请填写与所选角色匹配的 8 位学号">
+                    </label>
                     <button type="submit" class="action-btn">生成邀请码（24h 有效）</button>
                 </form>
 

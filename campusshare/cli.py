@@ -50,20 +50,31 @@ def register_cli_commands(app: Flask):
 
     @app.cli.command("invites-issue")
     @click.option("--role", type=click.Choice(["site_admin", "tree_hole_admin"]), required=True)
+    @click.option("--bound-student-no", required=True, help="绑定学号（仅该学号可使用此邀请码）")
     @click.option("--count", default=1, help="生成数量")
     @click.option("--ttl-hours", default=24, help="有效期（小时）")
     @click.option("--created-by", type=int, required=True, help="创建者用户 ID")
     @with_appcontext
-    def invites_issue(role, count, ttl_hours, created_by):
-        """生成邀请码。"""
+    def invites_issue(role, bound_student_no, count, ttl_hours, created_by):
+        """生成邀请码。
+
+        \b
+        用法:
+            flask invites-issue --role site_admin --bound-student-no 25100082 --created-by 1
+
+        \b
+        bound_student_no 必须与 role 匹配的学号段一致：
+            site_admin      → 25100081-25100085
+            tree_hole_admin → 25100086-25100090
+        """
         import database as db
 
         codes = []
         for _ in range(count):
-            code = db.create_admin_invite_code(created_by, role, ttl_hours)
+            code = db.create_admin_invite_code(created_by, bound_student_no, role, ttl_hours)
             codes.append(code)
 
-        click.echo(f"已生成 {count} 个 {role} 邀请码（有效期 {ttl_hours} 小时）：")
+        click.echo(f"已生成 {count} 个 {role} 邀请码（绑定学号 {bound_student_no}，有效期 {ttl_hours} 小时）：")
         for code in codes:
             click.echo(f"  {code}")
 

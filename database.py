@@ -284,15 +284,31 @@ def _role_for_student_no(student_no):
     with _ensure_app_context():
         return _svc(student_no)
 
-def create_admin_invite_code(created_by, role, ttl_hours=INVITE_CODE_DEFAULT_TTL_HOURS):
+def create_admin_invite_code(created_by, bound_student_no, role, ttl_hours=INVITE_CODE_DEFAULT_TTL_HOURS):
     """生成一个新邀请码并写库，返回 code 字符串。
 
     调用方必须先确认 created_by 是 site_admin。本函数只做写入、不校验权限，
     避免在 admin blueprint / 测试场景里耦合 session 状态。
+
+    bound_student_no 是必填参数，指定该邀请码绑定到哪个学号。注册时仅该
+    学号可使用此邀请码。
     """
     from campusshare.services.invite_service import create_admin_invite_code as _svc
     with _ensure_app_context():
-        return _svc(created_by, role, ttl_hours)
+        return _svc(created_by, bound_student_no, role, ttl_hours)
+
+def register_user(student_no, nickname, password, invite_code=None):
+    """原子注册用户；返回新用户 ID。
+
+    管理员段位学号（81-85 / 86-90）必须提供匹配的邀请码；普通段位不需要
+    邀请码。整个流程在单个事务中完成：消费邀请码 + 建用户 + 建档案 +
+    回填 used_by，任何步骤失败都会回滚全部操作。
+
+    首个站点管理员只能通过 CLI ``flask create-admin`` 创建。
+    """
+    from campusshare.services.user_service import register_user as _svc
+    with _ensure_app_context():
+        return _svc(student_no, nickname, password, invite_code)
 
 def consume_admin_invite_code(code, expected_role):
     """原子消费邀请码（仅标记 used_at，不写 used_by）。

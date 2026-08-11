@@ -243,6 +243,151 @@ def create_user(
     return user.id
 
 
+def register_user(
+    student_no: str,
+    nickname: str,
+    password: str,
+    invite_code: Optional[str] = None,
+) -> int:
+    """原子注册用户；返回新用户 ID。
+
+    管理员段位学号（81-85 / 86-90）必须提供匹配的邀请码；普通段位不需要
+    邀请码。整个流程在单个事务中完成：消费邀请码 + 建用户 + 建档案 +
+    回填 used_by，任何步骤失败都会回滚全部操作。
+
+    邀请码消费使用条件 UPDATE（WHERE used_at IS NULL）保证原子性：
+    两个并发请求同时抢同一个码时，只有一个 UPDATE 的 rowcount=1。
+
+    失败时抛出 :class:`ValueError`，错误消息为面向用户的中文提示。
+    """
+    student_no = (student_no or "").strip()
+    nickname = (nickname or "").strip()
+    invite_code = (invite_code or "").strip()
+
+    # ---- 基础校验 ----
+    if not student_no:
+        raise ValueError("学号不能为空")
+    if not nickname:
+        raise ValueError("昵称不能为空")
+    if not password:
+        raise ValueError("密码不能为空")
+    if not is_valid_student_no(student_no):
+        raise ValueError("学号不在允许注册范围内（25100001 ~ 25100090）")
+
+    required_role = _role_for_student_no(student_no)
+    needs_invite = required_role is not None
+
+    if needs_invite and not invite_code:
+        raise ValueError("该学号段需要邀请码才能注册")
+
+    if not needs_invite and invite_code:
+        # 普通段不需要邀请码；忽略传入的码，不报错
+        invite_code = ""
+
+    # 学号是否已注册
+    existing = db.session.execute(
+        select(User).where(User.student_no == student_no)
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise ValueError("该学号已经注册")
+
+    # 昵称唯一性校验（casefold 后比较）
+    existing_nick = db.session.execute(
+        select(User).where(User.nickname_key == nickname.casefold())
+    ).scalar_one_or_none()
+    if existing_nick is not None:
+        raise ValueError("该昵称已被使用")
+
+    # ---- 邀请码校验 + 原子消费（在事务内）----
+    invite_id: Optional[int] = None
+    if needs_invite:
+        from campusshare.services.invite_service import _hash_code
+        from campusshare.models.invite import InviteCode
+
+        code_hash = _hash_code(invite_code)
+        invite = db.session.execute(
+            select(InviteCode).where(InviteCode.code_hash == code_hash)
+        ).scalar_one_or_none()
+
+        if invite is None:
+            raise ValueError("邀请码不存在")
+        if invite.used_at is not None:
+            raise ValueError("该邀请码已被使用")
+        if invite.is_expired:
+            raise ValueError("该邀请码已过期，请向管理员索取新邀请码")
+
+        invite_role = invite.role.value if hasattr(invite.role, "value") else str(invite.role)
+        if invite_role != required_role:
+            wanted_label = (
+                "站点管理员"
+                if required_role == INVITE_ROLE_SITE_ADMIN
+                else "树洞管理员"
+            )
+            raise ValueError(f"该邀请码不适用于此学号段（仅{wanted_label}可用）")
+
+        # 校验 bound_student_no：邀请码绑定的学号必须与注册学号一致
+        if invite.bound_student_no != student_no:
+            raise ValueError("该邀请码不适用于当前学号")
+
+        # 原子消费：条件 UPDATE 防止并发抢码
+        result = db.session.execute(
+            db.update(InviteCode)
+            .where(InviteCode.id == invite.id, InviteCode.used_at.is_(None))
+            .values(used_at=datetime.utcnow())
+        )
+        if result.rowcount == 0:
+            db.session.rollback()
+            raise ValueError("该邀请码已被使用")
+
+        invite_id = invite.id
+
+    # ---- 创建用户 + 档案 ----
+    password_hash = generate_password_hash(password)
+
+    if _is_admin_student_no(student_no):
+        role = UserRole.site_admin
+    elif _is_tree_hole_admin_student_no(student_no):
+        role = UserRole.tree_hole_admin
+    else:
+        role = UserRole.user
+
+    user = User(
+        student_no=student_no,
+        nickname=nickname,
+        nickname_key=nickname.casefold(),
+        password_hash=password_hash,
+        avatar=DEFAULT_AVATAR,
+        role=role,
+    )
+    db.session.add(user)
+
+    try:
+        db.session.flush()  # 获取 user.id，不提交
+    except IntegrityError:
+        db.session.rollback()
+        raise ValueError("该学号或昵称已被使用")
+
+    # 创建用户档案
+    profile = UserProfile(user_id=user.id, signature=DEFAULT_SIGNATURE)
+    db.session.add(profile)
+
+    # 回填邀请码 used_by
+    if invite_id is not None:
+        db.session.execute(
+            db.update(InviteCode)
+            .where(InviteCode.id == invite_id)
+            .values(used_by=user.id)
+        )
+
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        raise ValueError("该学号或昵称已被使用")
+
+    return user.id
+
+
 def check_user_password(student_no: str, password: str) -> Optional[dict]:
     """校验密码；成功返回用户 dict，失败返回 None。"""
     user = db.session.execute(

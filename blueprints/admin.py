@@ -107,8 +107,13 @@ def create_invite_code():
         flash("请选择要生成的邀请码类型")
         return redirect(url_for("admin.dashboard"))
 
+    bound_student_no = request.form.get("bound_student_no", "").strip()
+    if not bound_student_no:
+        flash("请填写绑定学号")
+        return redirect(url_for("admin.dashboard"))
+
     try:
-        code = db.create_admin_invite_code(session["user_id"], role)
+        code = db.create_admin_invite_code(session["user_id"], bound_student_no, role)
     except (ValueError, RuntimeError) as error:
         flash(f"邀请码生成失败：{error}")
         return redirect(url_for("admin.dashboard"))

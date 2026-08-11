@@ -196,11 +196,11 @@ def test_register_login_logout():
 def test_register_others():
     # 普通段不需要邀请码
     register(make_client(), USER_B, "用户B")
-    # ADMIN1 是 81-85 段第一个，吃 bootstrap 例外，免邀请码
-    register(make_client(), ADMIN1, "管理员1")
-    # ADMIN2 注册时 bootstrap 已失效，必须凭邀请码
+    # ADMIN1 是 81-85 段首个管理员，只能通过 CLI create-admin 创建（不再有 bootstrap 例外）
+    db.create_user(ADMIN1, "管理员1", PASSWORD)
+    # ADMIN2 注册时必须凭邀请码（绑定到 ADMIN2 学号）
     admin1_id = db.get_user_by_student_no(ADMIN1)["id"]
-    code = db.create_admin_invite_code(admin1_id, db.INVITE_ROLE_SITE_ADMIN)
+    code = db.create_admin_invite_code(admin1_id, ADMIN2, db.INVITE_ROLE_SITE_ADMIN)
     client = make_client()
     resp = _register_with_invite(client, ADMIN2, "管理员2", invite_code=code)
     assert resp.status_code in (302, 303), \
@@ -215,7 +215,7 @@ def test_admin_flag_only_for_admin_sno():
 
 
 # ---- 1.5 邀请码注册 -----------------------------------------------------
-# 注意：执行到这里时库里已有 ADMIN1 / ADMIN2，bootstrap 例外已失效。
+# 注意：执行到这里时库里已有 ADMIN1（CLI 创建）/ ADMIN2（邀请码注册）。
 # 后续测试默认 ADMIN3+ 段位（83/84/85 + 86-90）必须凭邀请码。
 
 ADMIN3 = "25100083"  # 站点管理员 3：邀请码注册用
@@ -244,9 +244,9 @@ def test_register_admin_with_wrong_invite_fails():
 
 def test_register_admin_with_role_mismatched_invite_fails():
     """站点管理员邀请码不能用于树洞段（86-90），反之亦然。"""
-    # 由 ADMIN1 生成一个 site_admin 邀请码
+    # 由 ADMIN1 生成一个 site_admin 邀请码，绑定到 ADMIN3 学号
     admin1_user_id = db.get_user_by_student_no(ADMIN1)["id"]
-    site_code = db.create_admin_invite_code(admin1_user_id, db.INVITE_ROLE_SITE_ADMIN)
+    site_code = db.create_admin_invite_code(admin1_user_id, ADMIN3, db.INVITE_ROLE_SITE_ADMIN)
 
     # 树洞段学号 87 用站点码注册 → 失败
     client = make_client()
@@ -301,7 +301,7 @@ def test_used_invite_cannot_be_reused():
 def test_register_tree_hole_admin_with_invite_succeeds():
     """树洞管理员凭正确邀请码注册后，能被角色查询准确识别。"""
     admin1_id = db.get_user_by_student_no(ADMIN1)["id"]
-    code = db.create_admin_invite_code(admin1_id, db.INVITE_ROLE_TREE_HOLE_ADMIN)
+    code = db.create_admin_invite_code(admin1_id, TH_ADMIN1, db.INVITE_ROLE_TREE_HOLE_ADMIN)
     client = make_client()
     resp = _register_with_invite(client, TH_ADMIN1, "树洞管理员1", invite_code=code)
     assert resp.status_code in (302, 303), "树洞管理员注册应成功"
@@ -309,7 +309,7 @@ def test_register_tree_hole_admin_with_invite_succeeds():
     assert tree_admin is not None and db.is_tree_hole_admin(tree_admin["id"]), \
         "注册后的账号应具有树洞管理员身份"
 
-    code = db.create_admin_invite_code(admin1_id, db.INVITE_ROLE_TREE_HOLE_ADMIN)
+    code = db.create_admin_invite_code(admin1_id, TH_ADMIN2, db.INVITE_ROLE_TREE_HOLE_ADMIN)
     second_client = make_client()
     second = _register_with_invite(second_client, TH_ADMIN2, "树洞管理员2", invite_code=code)
     assert second.status_code in (302, 303), "第二名树洞管理员注册应成功"
@@ -1326,11 +1326,8 @@ def test_private_comment_admin_sees_with_banner():
 
     # ADMIN1 已经在前面注册过；如果没有再造一个
     if not db.is_student_no_registered(ADMIN1):
-        # 这种情况不应该发生，但兜底
-        client = make_client()
-        _register_with_invite(client, ADMIN1, "adminFix",
-                              db.create_admin_invite_code(
-                                  db.get_user_by_student_no(USER_A)["id"], "site_admin"))
+        # 这种情况不应该发生，但兜底：通过 create_user 直接创建（模拟 CLI）
+        db.create_user(ADMIN1, "管理员1", PASSWORD)
 
     client = make_client()
     login(client, ADMIN1)

@@ -92,37 +92,19 @@ def register():
         flash("该学号已被注册")
         return render_template("register.html")
 
-    # 邀请码门槛：81-85 / 86-90 段必须填正确的邀请码
-    # bootstrap 例外：库里完全没有任何站点管理员时，81-85 段第一次注册免邀请码
-    # （否则没人能生成第一个邀请码 —— 鸡生蛋问题）
-    required_invite_role = db._role_for_student_no(student_no)
-    if required_invite_role is not None:
-        skip_invite = (
-            required_invite_role == db.INVITE_ROLE_SITE_ADMIN
-            and not db.has_any_site_admin()
-        )
-        if not skip_invite:
-            ok, error_msg = db.consume_admin_invite_code(
-                invite_code,
-                required_invite_role,
-            )
-            if not ok:
-                flash(error_msg)
-                return render_template("register.html")
-
+    # 原子注册：邀请码消费 + 建用户 + 建档案 + 回填 used_by 在同一事务中完成。
+    # 首个站点管理员只能通过 CLI ``flask create-admin`` 创建，注册页面不再
+    # 提供 bootstrap 例外。
     try:
-        user_id = db.create_user(
+        user_id = db.register_user(
             student_no=student_no,
-            username=nickname,
+            nickname=nickname,
             password=password,
+            invite_code=invite_code,
         )
     except ValueError as error:
         flash(str(error))
         return render_template("register.html")
-
-    # 补 used_by：邀请码原子消费时还没有 user_id，注册成功后写回
-    if required_invite_role is not None and invite_code:
-        db._patch_invite_code_user(invite_code, user_id)
 
     user = row_to_dict(db.get_user_by_id(user_id))
 

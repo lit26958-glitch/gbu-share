@@ -8504,3 +8504,220 @@ h4,
         margin-top: 0 !important;
     }
 }
+
+
+/* Compact mobile typography for forms, profiles, and secondary pages. */
+@media (max-width: 900px) {
+    .new-post-form {
+        padding: 14px;
+    }
+
+    .new-post-form h1 {
+        margin-bottom: 12px;
+        font-size: 18px;
+    }
+
+    .new-post-form label {
+        margin-top: 12px;
+        margin-bottom: 6px;
+        font-size: 13px;
+    }
+
+    .new-post-form input,
+    .new-post-form textarea,
+    .new-post-form select {
+        padding: 10px;
+        border-radius: 8px;
+        font-size: 13px;
+    }
+
+    .new-post-form textarea {
+        line-height: 1.55;
+    }
+
+    .new-post-form .form-tip,
+    .new-post-form .anon-warning,
+    .new-post-form .smart-tag-title,
+    .new-post-form .smart-tag-empty,
+    .new-post-form .poll-locked-summary,
+    .new-post-form .attachment-tip {
+        font-size: 11px;
+    }
+
+    .new-post-form .tag-checkbox {
+        padding: 5px 8px;
+        border-radius: 7px;
+        font-size: 12px;
+    }
+
+    .new-post-form button {
+        margin-top: 12px;
+        padding: 8px 12px;
+        border-radius: 8px;
+        font-size: 13px;
+    }
+
+    .profile-card .action-btn,
+    .profile-card .follow-btn,
+    .profile-card .ghost-btn,
+    .profile-card .pin-action-btn,
+    .profile-post-list .pin-action-btn,
+    .profile-card .media-upload-form button,
+    .profile-card .signature-form button,
+    .profile-card .avatar-crop-actions button {
+        min-height: 32px;
+        margin-top: 10px;
+        padding: 6px 9px;
+        border-radius: 7px;
+        font-size: 12px;
+        line-height: 1.2;
+    }
+
+    .profile-card .signature-toggle-btn {
+        margin-top: 12px;
+    }
+
+    .profile-insight-panel .section-eyebrow {
+        font-size: 10px;
+        letter-spacing: 0.04em;
+    }
+
+    .profile-insight-main h2 {
+        margin: 7px 0 4px;
+        font-size: 16px;
+    }
+
+    .profile-insight-main p {
+        margin-bottom: 10px;
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    .profile-insight-card {
+        padding: 10px;
+        border-radius: 7px;
+    }
+
+    .profile-insight-card span {
+        font-size: 11px;
+    }
+
+    .profile-insight-card strong {
+        font-size: 17px;
+    }
+
+    .profile-featured-post strong {
+        font-size: 13px;
+        line-height: 1.35;
+    }
+
+    .profile-insight-card small,
+    .profile-topic-list .topic-chip {
+        font-size: 10px;
+    }
+
+    .profile-topic-list {
+        gap: 5px;
+        margin-top: 7px;
+    }
+
+    .detail-title {
+        font-size: 20px;
+        line-height: 1.35;
+    }
+
+    .detail-content,
+    .comment-content {
+        font-size: 14px;
+    }
+
+    .comment-section h2 {
+        font-size: 17px;
+    }
+
+    .comment-form textarea,
+    .reply-form textarea {
+        padding: 10px;
+        border-radius: 8px;
+        font-size: 13px;
+    }
+
+    .comment-form button,
+    .reply-form button,
+    .comment-like {
+        padding: 7px 10px;
+        border-radius: 7px;
+        font-size: 12px;
+    }
+
+    .announcement-card h2 {
+        font-size: 16px;
+    }
+
+    .announcement-card p,
+    .announcement-card .announcement-meta {
+        font-size: 12px;
+    }
+
+    .form-card:not(.new-post-form) h1,
+    .auth-card h1 {
+        font-size: 19px;
+    }
+
+    .form-card:not(.new-post-form) label,
+    .auth-card label {
+        font-size: 13px;
+    }
+
+    .form-card:not(.new-post-form) input,
+    .form-card:not(.new-post-form) textarea,
+    .form-card:not(.new-post-form) select,
+    .auth-card input,
+    .auth-card select {
+        padding: 10px;
+        border-radius: 8px;
+        font-size: 13px;
+    }
+
+    .form-card:not(.new-post-form) button,
+    .auth-card button {
+        margin-top: 12px;
+        padding: 8px 12px;
+        border-radius: 8px;
+        font-size: 13px;
+    }
+
+    .admin-stat-card {
+        padding: 12px;
+    }
+
+    .admin-stat-card span,
+    .admin-list-item span,
+    .admin-list-item p {
+        font-size: 11px;
+    }
+
+    .admin-stat-card strong {
+        font-size: 24px;
+    }
+
+    .admin-panel {
+        padding: 14px;
+    }
+
+    .admin-panel h2 {
+        font-size: 16px;
+    }
+
+    .admin-list-item strong {
+        font-size: 13px;
+    }
+
+    .admin-panel button,
+    .admin-panel .small-btn {
+        min-height: 32px;
+        padding: 6px 9px;
+        border-radius: 7px;
+        font-size: 12px;
+    }
+}

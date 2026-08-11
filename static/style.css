@@ -7911,3 +7911,210 @@ h4,
         width: 42px;
     }
 }
+
+
+/* Compact mobile scale: controls, corners, and tree-hole reading size. */
+@media (max-width: 900px) {
+    :root {
+        --surface-radius: 10px;
+        --control-height: 38px;
+    }
+
+    .notice-box,
+    .detail-card,
+    .profile-card,
+    .form-card,
+    .announcement-card,
+    .notification-section,
+    .admin-panel,
+    .tree-hole-card,
+    .tree-hole-hero,
+    .tree-hole-guide,
+    .th-sub-card,
+    .home-announcement-card,
+    .hot-strip-section,
+    .forum-card,
+    .topic-pinned-box,
+    .ai-panel {
+        border-radius: 10px;
+    }
+
+    .small-btn,
+    .publish-btn,
+    .action-btn,
+    .follow-btn,
+    .back-link,
+    .nav-link-btn,
+    .sidebar-home-btn,
+    .reply-toggle,
+    .current-topic-pill,
+    .sort-tabs,
+    .sort-tab,
+    .topic-chip,
+    .post-feature-badge,
+    .hot-strip-more,
+    .mobile-theme-toggle,
+    .ai-toggle,
+    .mobile-nav-create-icon {
+        border-radius: 8px !important;
+    }
+
+    .search-form.advanced-search input[type="text"],
+    .search-submit-group,
+    .search-form.advanced-search .search-submit-btn,
+    .search-form.advanced-search .search-scope-toggle {
+        height: 40px;
+        border-radius: 0;
+        font-size: 14px;
+    }
+
+    .search-form.advanced-search input[type="text"] {
+        padding: 0 14px;
+        border-radius: 10px;
+    }
+
+    .search-form.advanced-search .search-submit-group {
+        flex-basis: 110px;
+        min-width: 110px;
+        border-radius: 10px;
+    }
+
+    .search-form.advanced-search .search-submit-btn {
+        padding: 0 12px;
+        border-radius: 9px 0 0 9px;
+    }
+
+    .search-form.advanced-search .search-scope-toggle {
+        flex-basis: 40px;
+        width: 40px;
+        border-radius: 0 9px 9px 0;
+    }
+
+    .search-form.advanced-search .search-scope-toggle svg {
+        width: 19px;
+        height: 19px;
+    }
+
+    .search-submit-group .search-scope-popover {
+        width: min(270px, calc(100vw - 28px));
+        padding: 8px;
+        border-radius: 10px;
+    }
+
+    .search-submit-group .search-scope-popover label {
+        min-height: 42px;
+        padding: 0 10px;
+        border-radius: 7px;
+        font-size: 14px;
+    }
+
+    .search-submit-group .search-scope-popover input {
+        width: 18px;
+        height: 18px;
+    }
+
+    .current-topic-pill {
+        min-height: 32px;
+        padding: 0 11px;
+        font-size: 13px;
+    }
+
+    .sort-tabs {
+        gap: 2px;
+        padding: 2px;
+    }
+
+    .sort-tab {
+        min-height: 32px;
+        padding: 0 12px;
+        font-size: 13px;
+    }
+
+    .hot-strip-section {
+        padding: 10px 8px;
+    }
+
+    .hot-strip-more {
+        padding: 2px 6px;
+    }
+
+    .ai-toggle {
+        width: 50px;
+        height: 50px;
+    }
+
+    .tree-hole-hero {
+        padding: 14px;
+        margin-bottom: 12px;
+    }
+
+    .tree-hole-hero h1,
+    .tree-hole-submit-card h1 {
+        margin-bottom: 6px;
+        font-size: 20px;
+    }
+
+    .tree-hole-tagline {
+        margin-bottom: 12px;
+        font-size: 14px;
+        line-height: 1.6;
+    }
+
+    .tree-hole-action-row {
+        gap: 8px;
+    }
+
+    .tree-hole-action-row .publish-btn,
+    .tree-hole-action-row .small-btn {
+        min-height: 36px;
+        padding: 7px 10px;
+        font-size: 13px;
+    }
+
+    .tree-hole-guide {
+        padding: 14px;
+        margin-bottom: 12px;
+    }
+
+    .tree-hole-guide h2 {
+        margin-bottom: 8px;
+        font-size: 16px;
+    }
+
+    .tree-hole-guide ul {
+        padding-left: 18px;
+        font-size: 13px;
+        line-height: 1.6;
+    }
+
+    .tree-hole-submit-card label,
+    .tree-hole-submit-card textarea,
+    .tree-hole-submit-card input,
+    .tree-hole-submit-card button,
+    .anon-choice-option strong,
+    .th-sub-card,
+    .th-sub-content,
+    .th-sub-head,
+    .th-sub-foot {
+        font-size: 13px;
+    }
+
+    .anon-choice-option span,
+    .tree-hole-submit-card .form-tip,
+    .th-status-badge,
+    .th-sub-time {
+        font-size: 11px;
+    }
+}
+
+@media (max-width: 380px) {
+    .search-form.advanced-search .search-submit-group {
+        flex-basis: 104px;
+        min-width: 104px;
+    }
+
+    .search-form.advanced-search .search-scope-toggle {
+        flex-basis: 38px;
+        width: 38px;
+    }
+}

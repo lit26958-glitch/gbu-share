@@ -73,13 +73,6 @@ except Exception as e:
 
 # ---- 运行 Alembic 迁移 ----
 run_migrations() {
-    # 如果 migrations 目录不存在，说明尚未启用 SQLAlchemy 迁移，
-    # 跳过以兼容迁移期（Phase 2 之前）。
-    if [ ! -d "/app/migrations" ]; then
-        warn "未找到 migrations 目录，跳过 flask db upgrade。"
-        return 0
-    fi
-
     log "运行数据库迁移 (flask db upgrade) ..."
     if ! flask db upgrade; then
         die "数据库迁移失败，拒绝启动应用。"

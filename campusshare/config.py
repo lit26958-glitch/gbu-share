@@ -108,13 +108,17 @@ class ProductionConfig(Config):
     RATELIMIT_ENABLED = True
     RATELIMIT_STORAGE_URI = os.environ.get("REDIS_URL", "redis://redis:6379/0")
 
-    # 生产必须显式设置 SECRET_KEY
+    # 生产必须显式设置 SECRET_KEY，且必须是非空字符串
     @property
     def SECRET_KEY(self):  # noqa: N802
         key = os.environ.get("SECRET_KEY", "").strip()
         if not key:
             raise RuntimeError(
                 "生产环境缺少 SECRET_KEY。请通过环境变量注入随机密钥。"
+            )
+        if not isinstance(key, str):
+            raise RuntimeError(
+                "生产环境 SECRET_KEY 必须是字符串类型。"
             )
         return key
 
@@ -125,8 +129,9 @@ class TestingConfig(Config):
     TESTING = True
     DEBUG = False
     SECRET_KEY = "test-secret-key-only-for-testing"
-    DATABASE_URL = "sqlite://"  # 内存数据库
-    SQLALCHEMY_DATABASE_URI = "sqlite://"
+    # 如果未通过环境变量指定，使用内存数据库
+    DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite://")
+    SQLALCHEMY_DATABASE_URI = DATABASE_URL
     AI_ENABLED = False
     WTF_CSRF_ENABLED = False
     RATELIMIT_ENABLED = False
@@ -140,7 +145,8 @@ _CONFIG_MAP = {
 
 
 def get_config(env=None):
-    """根据 APP_ENV 返回对应配置类。"""
+    """根据 APP_ENV 返回对应配置实例。"""
     if env is None:
         env = os.environ.get("APP_ENV", "development")
-    return _CONFIG_MAP.get(env, DevelopmentConfig)
+    config_class = _CONFIG_MAP.get(env, DevelopmentConfig)
+    return config_class()

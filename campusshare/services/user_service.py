@@ -176,12 +176,12 @@ def is_student_no_registered(student_no: str) -> bool:
 
 
 def get_user_id_by_username(username: str) -> Optional[int]:
-    """按昵称精确匹配返回 user_id；找不到返回 None。"""
+    """按昵称大小写不敏感匹配返回 user_id；找不到返回 None。"""
     name = (username or "").strip()
     if not name:
         return None
     user = db.session.execute(
-        select(User).where(User.nickname == name)
+        select(User).where(User.nickname_key == name.casefold())
     ).scalar_one_or_none()
     return user.id if user else None
 
@@ -223,6 +223,7 @@ def create_user(
     user = User(
         student_no=student_no,
         nickname=username,
+        nickname_key=username.casefold(),
         password_hash=password_hash,
         avatar=avatar,
         role=role,
@@ -348,6 +349,7 @@ def get_or_create_tree_hole_system_user() -> int:
     user = User(
         student_no=TREE_HOLE_SYSTEM_STUDENT_NO,
         nickname=TREE_HOLE_SYSTEM_USERNAME,
+        nickname_key=TREE_HOLE_SYSTEM_USERNAME.casefold(),
         password_hash=sentinel_hash,
         avatar=DEFAULT_AVATAR,
         role=UserRole.user,
@@ -377,6 +379,7 @@ def get_or_create_bot_user() -> int:
     user = User(
         student_no=BOT_SYSTEM_STUDENT_NO,
         nickname=BOT_SYSTEM_USERNAME,
+        nickname_key=BOT_SYSTEM_USERNAME.casefold(),
         password_hash=sentinel_hash,
         avatar=DEFAULT_AVATAR,
         role=UserRole.user,

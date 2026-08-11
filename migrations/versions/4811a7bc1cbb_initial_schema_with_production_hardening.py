@@ -1,8 +1,8 @@
-"""Initial schema with production hardening
+"""initial schema with production hardening
 
-Revision ID: b25e18cab856
+Revision ID: 4811a7bc1cbb
 Revises: 
-Create Date: 2026-08-11 14:45:39.609380
+Create Date: 2026-08-11 22:06:29.692827
 
 """
 from alembic import op
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision = 'b25e18cab856'
+revision = '4811a7bc1cbb'
 down_revision = None
 branch_labels = None
 depends_on = None
@@ -30,7 +30,8 @@ def upgrade():
     op.create_table('users',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('student_no', sa.String(length=32), nullable=False),
-    sa.Column('nickname', sa.String(length=64, collation='NOCASE'), nullable=False),
+    sa.Column('nickname', sa.String(length=64), nullable=False),
+    sa.Column('nickname_key', sa.String(length=64), nullable=False),
     sa.Column('password_hash', sa.String(length=256), nullable=False),
     sa.Column('avatar', sa.String(length=256), server_default='avatars/default.png', nullable=False),
     sa.Column('background_image', sa.String(length=256), server_default='', nullable=False),
@@ -44,7 +45,8 @@ def upgrade():
     sa.PrimaryKeyConstraint('id')
     )
     with op.batch_alter_table('users', schema=None) as batch_op:
-        batch_op.create_index(batch_op.f('ix_users_nickname'), ['nickname'], unique=True)
+        batch_op.create_index(batch_op.f('ix_users_nickname'), ['nickname'], unique=False)
+        batch_op.create_index(batch_op.f('ix_users_nickname_key'), ['nickname_key'], unique=True)
         batch_op.create_index(batch_op.f('ix_users_student_no'), ['student_no'], unique=True)
 
     op.create_table('announcements',
@@ -240,12 +242,13 @@ def upgrade():
     sa.Column('content', sa.Text(), nullable=False),
     sa.Column('images', sa.Text(), server_default='[]', nullable=False),
     sa.Column('is_anonymous', sa.Boolean(), server_default='1', nullable=False),
-    sa.Column('status', sa.Enum('pending', 'approved', 'rejected', name='treeholestatus'), server_default='pending', nullable=False),
+    sa.Column('status', sa.Enum('pending', 'in_review', 'approved', 'rejected', name='treeholestatus'), server_default='pending', nullable=False),
     sa.Column('reviewer_id', sa.Integer(), nullable=True),
     sa.Column('reject_reason', sa.Text(), server_default='', nullable=False),
     sa.Column('post_id', sa.Integer(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.Column('reviewed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('in_review_at', sa.DateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['post_id'], ['posts.id'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['reviewer_id'], ['users.id'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['submitter_id'], ['users.id'], ondelete='CASCADE'),
@@ -457,6 +460,7 @@ def downgrade():
     op.drop_table('announcements')
     with op.batch_alter_table('users', schema=None) as batch_op:
         batch_op.drop_index(batch_op.f('ix_users_student_no'))
+        batch_op.drop_index(batch_op.f('ix_users_nickname_key'))
         batch_op.drop_index(batch_op.f('ix_users_nickname'))
 
     op.drop_table('users')

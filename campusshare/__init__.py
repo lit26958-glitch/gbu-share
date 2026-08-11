@@ -3,10 +3,12 @@
 create_app() 工厂模式：
 1. 加载配置
 2. 初始化扩展（SQLAlchemy、Alembic、limiter）
-3. 创建数据库表（仅新库）+ 启用 WAL
-4. 注册 before_request / context_processor / template filter
-5. 注册 blueprint
-6. 注册安全头、健康检查、CLI 命令
+3. 注册 before_request / context_processor / template filter
+4. 注册 blueprint
+5. 注册安全头、健康检查、CLI 命令
+
+数据库结构由 Alembic 迁移管理，create_app() 不自动建表或改表。
+SQLite PRAGMA 仅在 SQLite 连接上执行。
 
 业务路由全部在 blueprints/，跨子系统的工具函数在 app_utils/。
 """
@@ -94,30 +96,29 @@ def create_app(config_name=None):
     app.config.setdefault("JSON_AS_ASCII", False)
 
     # 4. 初始化扩展
-    # 如果未通过 DATABASE_URL 指定外部数据库，则同步 SQLAlchemy URI 与
-    # database.DATABASE_PATH，确保 ORM 和旧 SQLite 连接指向同一文件。
-    if not os.environ.get("DATABASE_URL"):
+    # 始终从环境变量同步 SQLAlchemy URI，确保 create_app() 调用时生效
+    # （config 类属性在 import 时求值，后续修改 env 不会自动更新）
+    db_url = os.environ.get("DATABASE_URL")
+    if db_url:
+        app.config["SQLALCHEMY_DATABASE_URI"] = db_url
+    else:
         _db_path = getattr(_db_module, "DATABASE_PATH", BASE_DIR / "campus_notes.db")
         app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{_db_path}"
 
     db.init_app(app)
     migrate.init_app(app, db)
 
-    # 导入模型确保注册到 metadata
+    # 导入模型确保注册到 metadata（Alembic autogenerate 需要）
     with app.app_context():
         from . import models  # noqa: F401
-        # 仅在数据库为空（无表）时调用 create_all()，避免与已有索引冲突。
-        # 已有数据库的 schema 变更通过 Alembic 迁移管理。
-        from sqlalchemy import inspect as sa_inspect
-        inspector = sa_inspect(db.engine)
-        existing_tables = inspector.get_table_names()
-        if not existing_tables:
-            db.create_all()
-        # 启用 SQLite WAL 模式，提升并发读写性能
-        with db.engine.connect() as conn:
-            conn.execute(db.text("PRAGMA journal_mode = WAL"))
-            conn.execute(db.text("PRAGMA synchronous = NORMAL"))
-            conn.commit()
+
+        # SQLite PRAGMA 仅在 SQLite 连接上执行，PostgreSQL 不兼容
+        db_uri = app.config.get("SQLALCHEMY_DATABASE_URI", "")
+        if db_uri.startswith("sqlite"):
+            with db.engine.connect() as conn:
+                conn.execute(db.text("PRAGMA journal_mode = WAL"))
+                conn.execute(db.text("PRAGMA synchronous = NORMAL"))
+                conn.commit()
 
     # 注册 Flask app 引用到 database 模块，使服务层函数在请求外也可调用
     if hasattr(_db_module, "_set_flask_app"):

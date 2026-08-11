@@ -36,7 +36,9 @@ class User(db.Model):
     """用户表。
 
     改造要点：
-    - ``nickname`` 使用 ``NOCASE`` 排序规则实现大小写不敏感唯一约束。
+    - ``nickname`` 存储显示昵称（原样），``nickname_key`` 存储
+      ``nickname.casefold()`` 用于大小写不敏感的唯一约束。
+      此设计兼容 PostgreSQL（NOCASE 是 SQLite 专有排序规则）。
     - ``role`` 为权威角色字段，替代旧的 ``is_admin``。
     - ``status`` + 封禁三元组（``banned_at`` / ``banned_reason`` / ``banned_by``）。
     - ``signature`` 已移至 :class:`~campusshare.models.user_profile.UserProfile`。
@@ -51,9 +53,14 @@ class User(db.Model):
         String(32), unique=True, nullable=False, index=True,
     )
 
-    # 昵称——NOCASE 排序规则使 SQLite 对昵称做大小写不敏感的唯一约束
+    # 昵称——显示用，原样存储
     nickname: Mapped[str] = mapped_column(
-        String(64, collation="NOCASE"), unique=True, nullable=False, index=True,
+        String(64), nullable=False, index=True,
+    )
+
+    # 昵称归一化键——casefold() 后的值，用于大小写不敏感唯一约束
+    nickname_key: Mapped[str] = mapped_column(
+        String(64), unique=True, nullable=False, index=True,
     )
 
     password_hash: Mapped[str] = mapped_column(String(256), nullable=False)

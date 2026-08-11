@@ -3,8 +3,9 @@
 
 策略：
 - 在 import app 之前，把 database.DATABASE_PATH 切到临时文件，
-  这样 safe_init_database() 会在临时数据库里建表，
-  真实的 campus_notes.db 完全不会被改动。
+  确保测试在隔离的临时数据库中运行，真实 campus_notes.db 不受影响。
+- create_app() 不再自动建表；测试通过 flask_migrate.upgrade() 执行
+  Alembic 迁移来创建表结构。
 - 通过 Flask 提供的 test_client 模拟浏览器；
   每个用户用独立的 client（独立 session/cookie）。
 - 所有 POST 都要带 csrf_token。
@@ -45,7 +46,6 @@ os.environ["AI_ENABLED"] = "0"
 # 临时数据库文件
 _tmp_db_fd, _tmp_db_path = tempfile.mkstemp(prefix="campus_test_", suffix=".db")
 os.close(_tmp_db_fd)
-# 先删掉空文件，让 create_app() 中的 db.create_all() 走"不存在 → 建表"的分支
 os.unlink(_tmp_db_path)
 
 # 注入临时路径必须在 import app 之前
@@ -57,6 +57,11 @@ import app as app_module   # noqa: E402
 
 app = app_module.app
 app.config["TESTING"] = True
+
+# create_app() 不再自动建表，需显式执行 Alembic 迁移
+from flask_migrate import upgrade as _alembic_upgrade  # noqa: E402
+with app.app_context():
+    _alembic_upgrade()
 
 
 # ----------------------------------------------------------------------
@@ -2066,10 +2071,11 @@ def main():
             print(f"  ❌ {name}\n      {err}")
 
     # 清理
-    try:
-        os.unlink(_tmp_db_path)
-    except OSError:
-        pass
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        try:
+            os.unlink(f"{_tmp_db_path}{suffix}")
+        except OSError:
+            pass
 
     return 0 if not FAILED else 1
 

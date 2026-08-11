@@ -388,17 +388,16 @@ def list_post_participants(post_id: int) -> list[dict]:
 
 
 def get_user_id_by_username(username: str) -> Optional[int]:
-    """按昵称精确匹配返回 user_id；找不到返回 None。
+    """按昵称大小写不敏感匹配返回 user_id；找不到返回 None。
 
-    仅用于 @ 解析。新模型中 ``nickname`` 有 UNIQUE 约束，
-    但为兼容旧行为仍按 ``id ASC`` 排序取第一条。
+    仅用于 @ 解析。通过 ``nickname_key`` 列实现大小写不敏感匹配。
     """
     name = (username or "").strip()
     if not name:
         return None
 
     user_id = db.session.execute(
-        select(User.id).where(User.nickname == name).order_by(User.id.asc()).limit(1)
+        select(User.id).where(User.nickname_key == name.casefold()).order_by(User.id.asc()).limit(1)
     ).scalar_one_or_none()
     return int(user_id) if user_id is not None else None
 

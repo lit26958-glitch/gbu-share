@@ -1,6 +1,17 @@
 {% extends "base.html" %}
 
 {% block page %}
+<header class="mobile-appbar">
+    <div class="mobile-appbar-brand">
+        <span class="mobile-appbar-title">GBU Share</span>
+        <span class="mobile-appbar-sub">大湾区大学</span>
+    </div>
+    <button type="button" class="mobile-theme-toggle" aria-label="Switch color theme"
+            onclick="var control=document.querySelector('.theme-toggle-btn'); if (control) { control.click(); }">
+        <span aria-hidden="true">◐</span>
+    </button>
+</header>
+
 <div class="forum-layout">
     <aside class="left-panel">
         {% include "partials/user_card.html" %}

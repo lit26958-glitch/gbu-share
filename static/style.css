@@ -7097,3 +7097,473 @@ select:focus-visible {
         top: -3px;
     }
 }
+
+
+/* =====================================================
+   GBU Share visual system
+   Quiet product surfaces, one teal action color, and shared mobile chrome.
+   ===================================================== */
+:root {
+    --brand-cyan: #0e8a80;
+    --brand-cyan-deep: #0b6e66;
+    --cloud-white: #ffffff;
+    --tech-mint: #f4f5f7;
+    --tech-ice: #f7f8fa;
+    --tech-line: #e4e7eb;
+    --ink-main: #1d232a;
+    --ink-muted: #66707a;
+    --card-shadow: none;
+    --page-gutter: clamp(20px, 3vw, 48px);
+    --content-max: 1380px;
+    --surface-radius: 12px;
+    --control-height: 40px;
+    --gbu-bg: #fbfbfc;
+    --gbu-surface: #ffffff;
+    --gbu-surface-muted: #f4f5f7;
+    --gbu-border: #e4e7eb;
+    --gbu-text: #1d232a;
+    --gbu-text-muted: #66707a;
+    --gbu-accent: #0e8a80;
+    --gbu-accent-soft: #e5f2f0;
+}
+
+body {
+    background: var(--gbu-bg);
+    color: var(--gbu-text);
+    font-family: Inter, "Microsoft YaHei", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+body::before,
+body::after {
+    content: none !important;
+    display: none !important;
+}
+
+.left-panel {
+    background: var(--gbu-surface);
+    border-right-color: var(--gbu-border);
+    box-shadow: none;
+}
+
+.user-card,
+.notice-box,
+.recommend-box,
+.recommend-item,
+.forum-post,
+.detail-card,
+.comment-section,
+.comment-item,
+.reply-item,
+.profile-card,
+.announcement-card,
+.form-card,
+.auth-card,
+.poll-box,
+.attachment-box,
+.admin-stat-card,
+.admin-panel,
+.admin-report-card,
+.notification-item,
+.topic-pinned-box,
+.home-announcement-card,
+.hot-strip-section,
+.tree-hole-card,
+.empty-box,
+.glass-panel {
+    background: var(--gbu-surface) !important;
+    border-color: var(--gbu-border) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+}
+
+.user-card,
+.notice-box,
+.recommend-box,
+.recommend-item,
+.forum-post,
+.detail-card,
+.comment-section,
+.comment-item,
+.reply-item,
+.profile-card,
+.announcement-card,
+.form-card,
+.auth-card,
+.poll-box,
+.attachment-box,
+.admin-stat-card,
+.admin-panel,
+.admin-report-card,
+.notification-item,
+.topic-pinned-box,
+.home-announcement-card,
+.hot-strip-section,
+.tree-hole-card,
+.empty-box,
+.forum-card {
+    border-radius: var(--surface-radius);
+}
+
+.glass-panel::before {
+    background: none;
+}
+
+.notice-box {
+    border-left-color: var(--gbu-accent) !important;
+}
+
+h1,
+h2,
+h3,
+h4,
+.forum-title,
+.forum-card-title,
+.detail-title,
+.notice-title,
+.home-announcement-card strong {
+    color: var(--gbu-text);
+}
+
+.forum-meta,
+.home-announcement-card span,
+.home-announcement-card small,
+.comment-meta,
+.profile-signature,
+.recommend-reason,
+.page-status {
+    color: var(--gbu-text-muted);
+}
+
+.big-avatar,
+.profile-avatar,
+.forum-card-avatar {
+    box-shadow: none;
+}
+
+.side-nav a,
+.side-nav a.topic-nav-link {
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.side-nav a:hover,
+.side-nav a.active-nav,
+.side-nav a.topic-nav-link:hover,
+.side-nav a.topic-nav-link.active-nav {
+    background: var(--gbu-accent-soft);
+    border-color: transparent;
+    color: var(--gbu-accent);
+    box-shadow: none;
+}
+
+.side-nav a::before {
+    background: var(--gbu-accent);
+}
+
+.topic-nav-link.topic-anon,
+.topic-nav-link.topic-anon:hover {
+    background: var(--gbu-accent-soft);
+    border-color: transparent;
+    color: var(--gbu-accent);
+}
+
+.search-form input,
+.form-card input,
+.form-card textarea,
+.form-card select,
+.comment-form textarea,
+.reply-form textarea,
+.signature-form textarea,
+.background-crop-panel,
+.avatar-crop-panel,
+.mention-popup {
+    background: var(--gbu-surface);
+    border-color: var(--gbu-border);
+    box-shadow: none;
+}
+
+.search-form input:focus,
+.form-card input:focus,
+.form-card textarea:focus,
+.form-card select:focus,
+.comment-form textarea:focus,
+.reply-form textarea:focus,
+.signature-form textarea:focus {
+    border-color: var(--gbu-accent);
+    box-shadow: 0 0 0 3px rgba(14, 138, 128, 0.12);
+}
+
+.publish-btn,
+.action-btn,
+.follow-btn,
+.search-form button,
+.form-card button,
+.auth-card button,
+.comment-form button,
+.reply-form button,
+.signature-form button,
+.media-upload-form button,
+.comment-like,
+.btn-primary {
+    background: var(--gbu-accent);
+    box-shadow: none;
+}
+
+.publish-btn:hover,
+.action-btn:hover,
+.follow-btn:hover,
+.search-form button:hover,
+.form-card button:hover,
+.auth-card button:hover,
+.comment-form button:hover,
+.reply-form button:hover,
+.signature-form button:hover,
+.media-upload-form button:hover,
+.comment-like:hover,
+.btn-primary:hover {
+    background: var(--brand-cyan-deep);
+    box-shadow: none;
+    transform: none;
+}
+
+.small-btn,
+.page-link,
+.btn-secondary,
+.inline-file-picker,
+.back-btn,
+.back-link,
+.nav-link-btn,
+.sidebar-home-btn,
+.reply-toggle {
+    background: var(--gbu-surface);
+    border-color: var(--gbu-border);
+    color: var(--gbu-accent);
+    box-shadow: none;
+}
+
+.small-btn:hover,
+.page-link:hover,
+.btn-secondary:hover,
+.inline-file-picker:hover,
+.back-btn:hover,
+.back-link:hover,
+.nav-link-btn:hover,
+.sidebar-home-btn:hover,
+.reply-toggle:hover {
+    background: var(--gbu-accent-soft);
+    color: var(--gbu-accent);
+    box-shadow: none;
+    transform: none;
+}
+
+.forum-post:hover,
+.forum-card:hover,
+.recommend-item:hover,
+.announcement-card:hover,
+.home-announcement-card:hover,
+.reply-item:hover {
+    border-color: #c8ddda !important;
+    box-shadow: none !important;
+    transform: none;
+}
+
+.mobile-appbar {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    .mobile-appbar {
+        position: sticky;
+        top: 0;
+        z-index: 90;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 56px;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--gbu-border);
+        background: rgba(255, 255, 255, 0.96);
+    }
+
+    .mobile-appbar-brand {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        min-width: 0;
+    }
+
+    .mobile-appbar-title {
+        color: var(--gbu-text);
+        font-size: 17px;
+        font-weight: 750;
+        letter-spacing: -0.01em;
+    }
+
+    .mobile-appbar-sub {
+        color: var(--gbu-text-muted);
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .mobile-theme-toggle {
+        display: inline-grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        padding: 0;
+        border: 1px solid var(--gbu-border);
+        border-radius: 9px;
+        background: var(--gbu-surface-muted);
+        color: var(--gbu-text-muted);
+        font-size: 18px;
+    }
+
+    .mobile-theme-toggle:active {
+        background: var(--gbu-border);
+    }
+
+    .forum-layout {
+        padding-bottom: 66px;
+    }
+
+    .mobile-core-nav {
+        right: 0;
+        bottom: 0;
+        left: 0;
+        min-height: 62px;
+        padding: 5px 4px calc(5px + env(safe-area-inset-bottom));
+        align-items: center;
+        border: 0;
+        border-top: 1px solid var(--gbu-border);
+        border-radius: 0;
+        background: rgba(255, 255, 255, 0.98);
+        box-shadow: none;
+        backdrop-filter: none;
+    }
+
+    .mobile-core-nav-item,
+    .mobile-core-nav-item.active {
+        position: static;
+        top: auto;
+        align-self: center;
+        min-height: 48px;
+        border-radius: 0;
+        background: transparent;
+        color: var(--gbu-text-muted);
+        font-weight: 500;
+    }
+
+    .mobile-core-nav-item.active {
+        color: var(--gbu-accent);
+        font-weight: 700;
+    }
+
+    .mobile-core-nav-create,
+    .mobile-core-nav-create:active {
+        transform: none;
+        background: transparent;
+        box-shadow: none;
+        color: var(--gbu-text-muted);
+    }
+
+    .mobile-core-nav-create span {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border-radius: 10px;
+        background: var(--gbu-accent);
+        color: #fff;
+    }
+
+    .mobile-core-nav-create small {
+        color: inherit;
+    }
+}
+
+:root[data-theme="dark"] {
+    --brand-cyan: #66c8bf;
+    --brand-cyan-deep: #53b7ae;
+    --cloud-white: #202428;
+    --tech-mint: #282d32;
+    --tech-ice: #24292e;
+    --tech-line: #353b42;
+    --ink-main: #edf0f2;
+    --ink-muted: #aab2ba;
+    --gbu-bg: #181b1f;
+    --gbu-surface: #202428;
+    --gbu-surface-muted: #282d32;
+    --gbu-border: #353b42;
+    --gbu-text: #edf0f2;
+    --gbu-text-muted: #aab2ba;
+    --gbu-accent: #66c8bf;
+    --gbu-accent-soft: #263b39;
+    --dark-bg: #181b1f;
+    --dark-panel: #202428;
+    --dark-panel-soft: #282d32;
+    --dark-panel-strong: #202428;
+    --dark-border: #353b42;
+    --dark-border-strong: #454d55;
+    --dark-text: #edf0f2;
+    --dark-text-muted: #aab2ba;
+    --dark-text-faint: #7f8993;
+}
+
+:root[data-theme="dark"] body {
+    background: var(--gbu-bg);
+    color: var(--gbu-text);
+}
+
+:root[data-theme="dark"] .left-panel,
+:root[data-theme="dark"] .user-card,
+:root[data-theme="dark"] .notice-box,
+:root[data-theme="dark"] .recommend-box,
+:root[data-theme="dark"] .recommend-item,
+:root[data-theme="dark"] .forum-post,
+:root[data-theme="dark"] .detail-card,
+:root[data-theme="dark"] .comment-section,
+:root[data-theme="dark"] .comment-item,
+:root[data-theme="dark"] .reply-item,
+:root[data-theme="dark"] .profile-card,
+:root[data-theme="dark"] .announcement-card,
+:root[data-theme="dark"] .form-card,
+:root[data-theme="dark"] .auth-card,
+:root[data-theme="dark"] .poll-box,
+:root[data-theme="dark"] .attachment-box,
+:root[data-theme="dark"] .admin-stat-card,
+:root[data-theme="dark"] .admin-panel,
+:root[data-theme="dark"] .admin-report-card,
+:root[data-theme="dark"] .notification-item,
+:root[data-theme="dark"] .topic-pinned-box,
+:root[data-theme="dark"] .home-announcement-card,
+:root[data-theme="dark"] .hot-strip-section,
+:root[data-theme="dark"] .tree-hole-card,
+:root[data-theme="dark"] .empty-box,
+:root[data-theme="dark"] .glass-panel {
+    background: var(--gbu-surface) !important;
+    border-color: var(--gbu-border) !important;
+    box-shadow: none !important;
+}
+
+:root[data-theme="dark"] .mobile-appbar,
+:root[data-theme="dark"] .mobile-core-nav {
+    background: rgba(32, 36, 40, 0.98);
+    border-color: var(--gbu-border);
+    box-shadow: none;
+}
+
+:root[data-theme="dark"] .mobile-theme-toggle {
+    background: var(--gbu-surface-muted);
+    border-color: var(--gbu-border);
+    color: var(--gbu-text-muted);
+}
+
+:root[data-theme="dark"] .side-nav a:hover,
+:root[data-theme="dark"] .side-nav a.active-nav,
+:root[data-theme="dark"] .side-nav a.topic-nav-link:hover,
+:root[data-theme="dark"] .side-nav a.topic-nav-link.active-nav,
+:root[data-theme="dark"] .topic-nav-link.topic-anon,
+:root[data-theme="dark"] .topic-nav-link.topic-anon:hover {
+    background: var(--gbu-accent-soft);
+    color: var(--gbu-accent);
+}

@@ -7802,3 +7802,112 @@ h4,
     background: linear-gradient(160deg, #202428 0%, #1c2827 100%) !important;
     border-color: #31504d !important;
 }
+
+
+/* Mobile control sizing correction. */
+@media (max-width: 900px) {
+    .theme-toggle-btn {
+        display: none !important;
+    }
+
+    .mobile-theme-toggle {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+    }
+
+    .mobile-theme-toggle > span {
+        display: block;
+        font-size: 27px;
+        line-height: 1;
+        transform: translateY(-1px);
+    }
+
+    .search-form.advanced-search {
+        display: flex;
+        flex-direction: row !important;
+        flex-wrap: nowrap;
+        min-width: 0;
+    }
+
+    .search-form.advanced-search .search-field-wrap {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    .search-form.advanced-search .search-submit-group {
+        flex: 0 0 126px;
+        min-width: 126px;
+    }
+
+    .search-form.advanced-search .search-submit-btn {
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+
+    .search-form.advanced-search .search-scope-toggle {
+        flex: 0 0 46px;
+        width: 46px;
+    }
+
+    .mobile-core-nav {
+        min-height: 56px;
+        padding-top: 4px;
+        padding-bottom: calc(4px + env(safe-area-inset-bottom));
+    }
+
+    .mobile-core-nav-item,
+    .mobile-core-nav-item.active {
+        min-height: 44px;
+        gap: 2px;
+        font-size: 14px;
+    }
+
+    .mobile-core-nav-item small {
+        font-size: 11px;
+        line-height: 1;
+    }
+
+    .mobile-nav-icon {
+        width: 22px;
+        height: 22px;
+        flex: 0 0 22px;
+    }
+
+    .mobile-nav-create-icon {
+        width: 30px !important;
+        height: 30px !important;
+        border-radius: 9px !important;
+    }
+
+    .mobile-nav-create-icon svg {
+        width: 19px;
+        height: 19px;
+    }
+}
+
+@media (max-width: 380px) {
+    .search-form.advanced-search {
+        gap: 8px;
+    }
+
+    .search-form.advanced-search input[type="text"] {
+        padding: 0 14px;
+        font-size: 14px;
+    }
+
+    .search-form.advanced-search .search-submit-group {
+        flex-basis: 116px;
+        min-width: 116px;
+    }
+
+    .search-form.advanced-search .search-submit-btn {
+        padding: 0 12px;
+        font-size: 15px;
+    }
+
+    .search-form.advanced-search .search-scope-toggle {
+        flex-basis: 42px;
+        width: 42px;
+    }
+}

@@ -3839,11 +3839,11 @@ body.lightbox-open {
     }
 
     .ai-panel {
-        right: -2px;
-        bottom: 68px;
-        width: calc(100vw - 28px);
-        height: calc(100dvh - 104px);
-        max-height: calc(100dvh - 104px);
+        right: 0;
+        bottom: 64px;
+        width: min(360px, calc(100vw - 44px));
+        height: min(520px, calc(100dvh - 144px));
+        max-height: min(520px, calc(100dvh - 144px));
         grid-template-rows: auto auto minmax(0, 1fr) auto;
     }
 

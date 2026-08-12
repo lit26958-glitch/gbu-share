@@ -9652,3 +9652,15 @@ h4,
         white-space: nowrap;
     }
 }
+
+
+/* Keep profile frequent-topic chips comfortably inside their mobile pills. */
+@media (max-width: 900px) {
+    .profile-topic-list .topic-chip {
+        gap: 3px;
+        margin: 0;
+        padding: 2px 5px;
+        font-size: 9px;
+        line-height: 1.2;
+    }
+}

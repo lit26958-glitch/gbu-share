@@ -44,7 +44,7 @@
 
 
         <!-- 公告栏：使用中端传入的 announcements，不再写死公告内容 -->
-        {% if search_summary %}
+        {% if search_summary and (search_summary.keyword or current_tag != "匿名树洞") %}
             <div class="search-result-summary">
                 {% if search_summary.keyword %}
                     正在以“{{ search_summary.scope_label }}”查找

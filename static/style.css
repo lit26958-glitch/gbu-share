@@ -9024,6 +9024,30 @@ h4,
         line-height: 1.5;
     }
 
+    .user-card {
+        display: grid;
+        grid-template-columns: 50px minmax(0, 1fr);
+        column-gap: 10px;
+        row-gap: 0;
+    }
+
+    .user-card .big-avatar {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+        align-self: start;
+    }
+
+    .user-card h3,
+    .user-card p {
+        grid-column: 2;
+    }
+
+    .user-card > .small-btn,
+    .user-card > .notification-btn,
+    .user-card > .inline-action-form {
+        grid-column: 1 / -1;
+    }
+
     .user-card .small-btn,
     .user-card .notification-btn {
         min-height: 32px;

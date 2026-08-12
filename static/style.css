@@ -8860,3 +8860,58 @@ h4,
         margin: 0;
     }
 }
+
+
+/* Information color system: topic labels and leaderboard ranks only. */
+.topic-chip { --topic-chip: var(--gbu-accent); }
+
+.topic-chip.topic-career { --topic-chip: #2563eb; }
+.topic-chip.topic-help { --topic-chip: #d97706; }
+.topic-chip.topic-life { --topic-chip: #0f9f8f; }
+.topic-chip.topic-course { --topic-chip: #b7791f; }
+.topic-chip.topic-tech { --topic-chip: #4f46e5; }
+.topic-chip.topic-news { --topic-chip: #159447; }
+.topic-chip.topic-market { --topic-chip: #d15063; }
+.topic-chip.topic-sports { --topic-chip: #168a5b; }
+.topic-chip.topic-lost { --topic-chip: #b88716; }
+.topic-chip.topic-game { --topic-chip: #7c3aed; }
+.topic-chip.topic-culture { --topic-chip: #db3f8d; }
+.topic-chip.topic-files { --topic-chip: #2474c8; }
+.topic-chip.topic-feedback { --topic-chip: #8b4dcc; }
+.topic-chip.topic-anon { --topic-chip: #7357c8; }
+
+.topic-chip[class*="topic-"] {
+    color: var(--topic-chip);
+    border-color: color-mix(in srgb, var(--topic-chip) 46%, transparent);
+    background: color-mix(in srgb, var(--topic-chip) 9%, #ffffff);
+}
+
+:root[data-theme="dark"] .topic-chip[class*="topic-"] {
+    color: color-mix(in srgb, var(--topic-chip) 74%, #ffffff);
+    border-color: color-mix(in srgb, var(--topic-chip) 52%, transparent);
+    background: color-mix(in srgb, var(--topic-chip) 18%, #182025);
+}
+
+.hot-strip-today .hot-strip-rank {
+    color: #e66a39;
+}
+
+.hot-strip-weekly_likes .hot-strip-rank {
+    color: #7b5bd6;
+}
+
+.hot-strip-newbie .hot-strip-rank {
+    color: #239461;
+}
+
+:root[data-theme="dark"] .hot-strip-today .hot-strip-rank {
+    color: #ff9a70;
+}
+
+:root[data-theme="dark"] .hot-strip-weekly_likes .hot-strip-rank {
+    color: #baa8ff;
+}
+
+:root[data-theme="dark"] .hot-strip-newbie .hot-strip-rank {
+    color: #74dca5;
+}

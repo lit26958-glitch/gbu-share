@@ -9042,6 +9042,10 @@ h4,
         grid-column: 2;
     }
 
+    .user-card h3 {
+        text-align: center;
+    }
+
     .user-card > .small-btn,
     .user-card > .notification-btn,
     .user-card > .inline-action-form {

@@ -9664,3 +9664,28 @@ h4,
         line-height: 1.2;
     }
 }
+
+
+/* Center emoji and text independently in profile frequent-topic chips. */
+@media (max-width: 900px) {
+    .profile-topic-list .topic-chip {
+        display: inline-flex;
+        min-height: 20px;
+        align-items: center;
+    }
+
+    .profile-topic-list .profile-topic-icon {
+        display: inline-grid;
+        width: 11px;
+        height: 11px;
+        flex: 0 0 11px;
+        place-items: center;
+        font-size: 10px;
+        line-height: 1;
+    }
+
+    .profile-topic-list .profile-topic-text {
+        display: block;
+        line-height: 1;
+    }
+}

@@ -149,7 +149,8 @@
                                 {% for topic in user.top_topics %}
                                     <a href="{{ url_for('core.tag', tag_name=topic.label) }}"
                                        class="topic-chip topic-{{ topic.key }}">
-                                        {{ topic.icon }} {{ topic.label }} · {{ topic.count }}
+                                        <span class="profile-topic-icon" aria-hidden="true">{{ topic.icon }}</span>
+                                        <span class="profile-topic-text">{{ topic.label }} &middot; {{ topic.count }}</span>
                                     </a>
                                 {% endfor %}
                             </div>

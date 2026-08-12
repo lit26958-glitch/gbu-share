@@ -40,10 +40,12 @@ die() { alert "$*"; exit 1; }
 
 # 备份工作目录（持久化卷，保留本地副本以备 restic 故障时恢复）
 WORK_DIR="/backups"
-UPLOADS_DIR="/app/uploads"
+PUBLIC_UPLOADS_DIR="/app/static/uploads"
+PRIVATE_UPLOADS_DIR="/app/private"
 TS="$(date -u '+%Y%m%dT%H%M%SZ')"
 PG_DUMP_FILE="${WORK_DIR}/pg-${TS}.dump"
-UPLOADS_TAR="${WORK_DIR}/uploads-${TS}.tar.gz"
+PUBLIC_UPLOADS_TAR="${WORK_DIR}/public-uploads-${TS}.tar.gz"
+PRIVATE_UPLOADS_TAR="${WORK_DIR}/private-uploads-${TS}.tar.gz"
 
 # 收集错误
 ERRORS=""
@@ -86,25 +88,41 @@ backup_postgres() {
 
 # ---- 2. 上传卷 tar 备份 ----
 backup_uploads() {
-    log "开始上传卷备份 (tar) ..."
+    log "开始公开上传卷备份 (tar) ..."
 
-    if [ ! -d "$UPLOADS_DIR" ]; then
-        warn "上传目录不存在：${UPLOADS_DIR}，跳过。"
+    if [ ! -d "$PUBLIC_UPLOADS_DIR" ]; then
+        warn "公开上传目录不存在：${PUBLIC_UPLOADS_DIR}，跳过。"
+    else
+        if ! tar -czf "$PUBLIC_UPLOADS_TAR" \
+            -C "$(dirname "$PUBLIC_UPLOADS_DIR")" \
+            "$(basename "$PUBLIC_UPLOADS_DIR")" 2>/dev/null; then
+            ERRORS="${ERRORS} public_tar失败;"
+            warn "公开上传卷 tar 打包失败（返回码 $?）"
+        else
+            local size
+            size=$(wc -c < "$PUBLIC_UPLOADS_TAR" 2>/dev/null || echo 0)
+            log "公开上传卷备份完成：${PUBLIC_UPLOADS_TAR}（${size} bytes）"
+        fi
+    fi
+
+    log "开始私密上传卷备份 (tar) ..."
+
+    if [ ! -d "$PRIVATE_UPLOADS_DIR" ]; then
+        warn "私密上传目录不存在：${PRIVATE_UPLOADS_DIR}，跳过。"
         return 0
     fi
 
-    # 使用 tar 打包，gzip 压缩
-    if ! tar -czf "$UPLOADS_TAR" \
-        -C "$(dirname "$UPLOADS_DIR")" \
-        "$(basename "$UPLOADS_DIR")" 2>/dev/null; then
-        ERRORS="${ERRORS} tar失败;"
-        warn "上传卷 tar 打包失败（返回码 $?）"
+    if ! tar -czf "$PRIVATE_UPLOADS_TAR" \
+        -C "$(dirname "$PRIVATE_UPLOADS_DIR")" \
+        "$(basename "$PRIVATE_UPLOADS_DIR")" 2>/dev/null; then
+        ERRORS="${ERRORS} private_tar失败;"
+        warn "私密上传卷 tar 打包失败（返回码 $?）"
         return 1
     fi
 
     local size
-    size=$(wc -c < "$UPLOADS_TAR" 2>/dev/null || echo 0)
-    log "上传卷备份完成：${UPLOADS_TAR}（${size} bytes）"
+    size=$(wc -c < "$PRIVATE_UPLOADS_TAR" 2>/dev/null || echo 0)
+    log "私密上传卷备份完成：${PRIVATE_UPLOADS_TAR}（${size} bytes）"
 }
 
 # ---- 3. restic 异机加密上传 ----
@@ -168,8 +186,12 @@ verify_archives() {
         fi
     fi
 
-    if [ -d "$UPLOADS_DIR" ] && [ ! -f "$UPLOADS_TAR" ]; then
-        missing="${missing} uploads_tar缺失;"
+    if [ -d "$PUBLIC_UPLOADS_DIR" ] && [ ! -f "$PUBLIC_UPLOADS_TAR" ]; then
+        missing="${missing} public_uploads_tar缺失;"
+    fi
+
+    if [ -d "$PRIVATE_UPLOADS_DIR" ] && [ ! -f "$PRIVATE_UPLOADS_TAR" ]; then
+        missing="${missing} private_uploads_tar缺失;"
     fi
 
     if [ -n "$missing" ]; then
@@ -179,9 +201,12 @@ verify_archives() {
     fi
 
     log "归档清单校验通过。"
-    log "  - PostgreSQL: $(basename "$PG_DUMP_FILE")"
-    if [ -f "$UPLOADS_TAR" ]; then
-        log "  - Uploads:    $(basename "$UPLOADS_TAR")"
+    log "  - PostgreSQL:      $(basename "$PG_DUMP_FILE")"
+    if [ -f "$PUBLIC_UPLOADS_TAR" ]; then
+        log "  - Public Uploads:  $(basename "$PUBLIC_UPLOADS_TAR")"
+    fi
+    if [ -f "$PRIVATE_UPLOADS_TAR" ]; then
+        log "  - Private Uploads: $(basename "$PRIVATE_UPLOADS_TAR")"
     fi
 }
 
@@ -194,8 +219,12 @@ cleanup() {
     ls -1t "${WORK_DIR}"/pg-*.dump 2>/dev/null | tail -n +$((keep + 1)) | while read -r f; do
         rm -f "$f" && log "已清理旧备份：$f"
     done
-    # 清理 uploads tar
-    ls -1t "${WORK_DIR}"/uploads-*.tar.gz 2>/dev/null | tail -n +$((keep + 1)) | while read -r f; do
+    # 清理 public uploads tar
+    ls -1t "${WORK_DIR}"/public-uploads-*.tar.gz 2>/dev/null | tail -n +$((keep + 1)) | while read -r f; do
+        rm -f "$f" && log "已清理旧备份：$f"
+    done
+    # 清理 private uploads tar
+    ls -1t "${WORK_DIR}"/private-uploads-*.tar.gz 2>/dev/null | tail -n +$((keep + 1)) | while read -r f; do
         rm -f "$f" && log "已清理旧备份：$f"
     done
 }
@@ -206,7 +235,8 @@ main() {
     log "CampusShare 备份任务启动"
     log "时间：$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
     log "  PostgreSQL: ${POSTGRES_USER}@${POSTGRES_DB}"
-    log "  上传目录：${UPLOADS_DIR}"
+    log "  公开上传：${PUBLIC_UPLOADS_DIR}"
+    log "  私密上传：${PRIVATE_UPLOADS_DIR}"
     log "  restic 仓库：${BACKUP_REPOSITORY:-（未配置）}"
     log "  保留策略：${BACKUP_RETENTION_HOURLY}h / ${BACKUP_RETENTION_DAILY}d / ${BACKUP_RETENTION_WEEKLY}w"
     log "=============================================="

@@ -18,6 +18,7 @@ import secrets
 from pathlib import Path
 
 from flask import Flask, flash, jsonify, redirect, request, session, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .config import get_config, BASE_DIR
 from .extensions import db, migrate, limiter
@@ -42,7 +43,7 @@ from app_utils.markdown import render_markdown  # noqa: E402
 from app_utils.tags import get_topic_meta, split_post_images, split_post_tags  # noqa: E402
 from app_utils.time_text import relative_time  # noqa: E402
 
-from .security import init_security_headers
+from .security import init_security_headers, init_trusted_host_check, inject_nonce_to_templates
 from .health import register_health_checks
 from .cli import register_cli_commands
 
@@ -95,6 +96,23 @@ def create_app(config_name=None):
 
     app.config.setdefault("JSON_AS_ASCII", False)
 
+    # 测试/开发环境禁用 Host 头校验
+    # Werkzeug 内置的 request.host 校验使用 app.config['TRUSTED_HOSTS']，
+    # 非空列表时会拒绝不在列表中的 Host。测试和开发环境需要禁用此行为。
+    if app.config.get("TESTING") or app.config.get("DEBUG"):
+        app.config["TRUSTED_HOSTS"] = []
+
+    # 4a. 反向代理修复：让 request.remote_addr / url_for 正确反映客户端真实信息
+    # Caddy 传递 X-Forwarded-For / X-Forwarded-Proto，ProxyFix 解析这些头。
+    # x_for=1 仅信任最后一跳，防止客户端伪造 X-Forwarded-For 链。
+    app.wsgi_app = ProxyFix(
+        app.wsgi_app,
+        x_for=app.config.get("PROXY_FIX_X_FOR", 1),
+        x_proto=app.config.get("PROXY_FIX_X_PROTO", 1),
+        x_host=app.config.get("PROXY_FIX_X_HOST", 0),
+        x_prefix=app.config.get("PROXY_FIX_X_PREFIX", 0),
+    )
+
     # 4. 初始化扩展
     # 始终从环境变量同步 SQLAlchemy URI，确保 create_app() 调用时生效
     # （config 类属性在 import 时求值，后续修改 env 不会自动更新）
@@ -138,8 +156,10 @@ def create_app(config_name=None):
     ):
         upload_dir.mkdir(parents=True, exist_ok=True)
 
-    # 7. 注册安全头
+    # 7. 注册安全头 + TrustedHost 校验
     init_security_headers(app)
+    init_trusted_host_check(app)
+    inject_nonce_to_templates(app)
 
     # 8. 注册 before_request 钩子
     _register_before_request_hooks(app)
@@ -168,7 +188,7 @@ def _register_before_request_hooks(app):
 
     @app.before_request
     def ensure_session_user_exists():
-        """如果 session 里的 user_id 已不存在，清空登录态。"""
+        """如果 session 里的 user_id 已不存在或已封禁，清空登录态。"""
         if request.endpoint == "static":
             return None
 
@@ -176,38 +196,49 @@ def _register_before_request_hooks(app):
         if not user_id:
             return None
 
-        if _db_module.get_user_by_id(user_id) is not None:
-            return None
+        user = _db_module.get_user_by_id(user_id)
+        if user is None:
+            session.clear()
+            flash("登录状态已失效，请重新登录")
+            if request.endpoint in {"auth.login", "auth.register", "auth.logout"}:
+                return None
+            return redirect(url_for("auth.login"))
 
-        session.clear()
-        flash("登录状态已失效，请重新登录")
+        # 封禁用户：已登录的下一次请求立即失效
+        if _db_module.is_user_banned(user_id):
+            session.clear()
+            flash("该账号已被封禁，请联系管理员")
+            if request.endpoint in {"auth.login", "auth.register", "auth.logout"}:
+                return None
+            return redirect(url_for("auth.login"))
 
-        if request.endpoint in {"auth.login", "auth.register", "auth.logout"}:
-            return None
-
-        return redirect(url_for("auth.login"))
+        return None
 
     @app.before_request
     def protect_mutating_forms():
         """对所有 POST 请求做 CSRF 校验。
 
-        改进：AI JSON 接口不再全局豁免，统一走 CSRF。
-        迁移期间保留豁免以不破坏现有测试。
+        支持两种令牌提交方式：
+        - HTML 表单：表单字段 csrf_token（隐藏 input）
+        - JSON API：请求头 X-CSRF-Token（适用于 fetch / XMLHttpRequest）
+
+        令牌来源统一为 session["csrf_token"]，由 app_utils.csrf.get_csrf_token() 生成。
         """
         if request.method != "POST":
             return None
 
-        # 迁移期间保留 AI 豁免
-        if request.endpoint == "ai.chat":
-            return None
-
         expected_token = session.get("csrf_token")
+
+        # 优先从表单字段读取，其次从 X-CSRF-Token 请求头读取（JSON API）
         submitted_token = request.form.get("csrf_token", "")
+        if not submitted_token:
+            submitted_token = request.headers.get("X-CSRF-Token", "")
 
         if expected_token and secrets.compare_digest(expected_token, submitted_token):
             return None
 
-        if request.accept_mimetypes.best == "application/json":
+        if request.accept_mimetypes.best == "application/json" or \
+           request.content_type == "application/json":
             return jsonify({"ok": False, "error": "页面安全令牌失效，请刷新后重试"}), 400
 
         flash("页面安全令牌失效，请刷新后重试")
@@ -243,3 +274,8 @@ def _register_template_filters(app):
     app.add_template_filter(render_markdown, "render_markdown")
     app.add_template_filter(split_post_tags, "split_post_tags")
     app.add_template_filter(split_post_images, "split_post_images")
+
+    @app.template_filter("basename")
+    def _basename(path):
+        """提取路径中的文件名部分，用于评论图片 media 路由。"""
+        return Path(str(path or "")).name

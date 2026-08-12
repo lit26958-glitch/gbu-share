@@ -44,10 +44,19 @@ def toggle_like(user_id: int, target_type: str, target_id: int) -> str:
     """切换点赞状态；返回 ``"liked"`` 或 ``"unliked"``。
 
     ``target_type`` 仅支持 ``"post"`` / ``"comment"``。
+
+    评论点赞前会检查可见性：看不到的评论不允许点赞（defense-in-depth，
+    蓝图层已先行检查）。
     """
     model_cls, fk_col = _resolve_target(target_type, target_id)
     if model_cls is None:
         raise ValueError("target_type 仅支持 post 或 comment")
+
+    # 评论可见性校验（defense-in-depth）
+    if target_type == "comment":
+        from campusshare.policies.comment_visibility import can_interact_with_comment
+        if not can_interact_with_comment(target_id, user_id):
+            raise ValueError("评论不存在")
 
     existing = db.session.execute(
         db.select(model_cls).where(

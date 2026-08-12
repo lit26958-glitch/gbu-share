@@ -20,7 +20,7 @@ from sqlalchemy import func, select, and_, or_, desc, asc, literal_column
 
 from campusshare.extensions import db
 from campusshare.models.post import Post, PostView, TopicPin
-from campusshare.models.comment import Comment
+from campusshare.models.comment import Comment, CommentVisibility
 from campusshare.models.users import User
 from campusshare.models.poll import Poll
 from campusshare.services import model_to_dict
@@ -153,10 +153,19 @@ def _get_like_count_subquery():
 
 
 def _get_comment_count_subquery():
-    """评论数子查询。"""
+    """评论数子查询（仅统计公开且未软删除的评论）。
+
+    私密评论不计入，避免向无权用户泄露存在性。
+    """
+    from campusshare.models.comment import CommentVisibility
+
     return (
         select(func.count(Comment.id))
-        .where(Comment.post_id == Post.id)
+        .where(
+            Comment.post_id == Post.id,
+            Comment.deleted_at.is_(None),
+            Comment.visibility == CommentVisibility.public,
+        )
         .scalar_subquery()
     )
 
@@ -299,6 +308,7 @@ def get_post_by_id(post_id: int) -> Optional[dict]:
         select(func.count(Comment.id)).where(
             Comment.post_id == post_id,
             Comment.deleted_at.is_(None),
+            Comment.visibility == CommentVisibility.public,
         )
     ).scalar() or 0
 
@@ -325,18 +335,32 @@ def increment_post_view_count(post_id: int) -> None:
     db.session.commit()
 
 
-def delete_post(post_id: int) -> None:
+def delete_post(post_id: int, deleted_by: Optional[int] = None) -> None:
     """软删除帖子及其关联数据。
 
     新模型支持软删除（deleted_at / deleted_by），
     关联数据（评论、点赞等）通过外键 CASCADE 自动处理。
+
+    ``deleted_by`` 为管理员 ID 时走审计日志流程；
+    为 None 时表示用户自行删除（不写审计日志）。
     """
+    if deleted_by is not None:
+        from campusshare.services.moderation_service import soft_delete_post
+        soft_delete_post(post_id, deleted_by)
+        return
+
     post = db.session.get(Post, post_id)
     if post is None:
         return
 
     post.deleted_at = datetime.utcnow()
     db.session.commit()
+
+
+def restore_post(post_id: int, restored_by: int) -> bool:
+    """恢复软删除的帖子（管理员操作）。"""
+    from campusshare.services.moderation_service import restore_post as _restore
+    return _restore(post_id, restored_by)
 
 
 # =====================================================

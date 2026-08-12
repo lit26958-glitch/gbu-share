@@ -251,7 +251,7 @@
 
 {% block page_scripts %}
 
-<script>
+<script nonce="{{ csp_nonce }}">
     // 邀请码「复制」按钮：navigator.clipboard 不可用时回退到选择 + execCommand。
     (function () {
         document.querySelectorAll(".invite-code-copy").forEach(function (btn) {

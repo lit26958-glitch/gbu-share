@@ -404,6 +404,24 @@ def set_user_role(user_id, role):
     with _ensure_app_context():
         return _svc(user_id, role)
 
+def ban_user(user_id, admin_id, reason=""):
+    """封禁用户（事务内完成状态变更 + 审计日志）。"""
+    from campusshare.services.user_service import ban_user as _svc
+    with _ensure_app_context():
+        return _svc(user_id, admin_id, reason)
+
+def unban_user(user_id, admin_id):
+    """解封用户（事务内完成状态变更 + 审计日志）。"""
+    from campusshare.services.user_service import unban_user as _svc
+    with _ensure_app_context():
+        return _svc(user_id, admin_id)
+
+def is_user_banned(user_id):
+    """检查用户是否被封禁。"""
+    from campusshare.services.user_service import is_user_banned as _svc
+    with _ensure_app_context():
+        return _svc(user_id)
+
 def create_post(user_id, title, content, tag=None, tags=None, images=None, attachment=None):
     """创建帖子；支持单/多标签、图片路径列表，以及可选文件分享附件。
 
@@ -496,10 +514,16 @@ def increment_post_view_count(post_id):
     with _ensure_app_context():
         return _svc(post_id)
 
-def delete_post(post_id):
+def delete_post(post_id, deleted_by=None):
     from campusshare.services.post_service import delete_post as _svc
     with _ensure_app_context():
-        return _svc(post_id)
+        return _svc(post_id, deleted_by=deleted_by)
+
+def restore_post(post_id, restored_by):
+    """恢复软删除的帖子（管理员操作）。"""
+    from campusshare.services.post_service import restore_post as _svc
+    with _ensure_app_context():
+        return _svc(post_id, restored_by)
 
 def normalize_poll_options(options):
     from campusshare.services.poll_service import normalize_poll_options as _svc
@@ -625,17 +649,26 @@ def get_comment_by_id(comment_id):
     with _ensure_app_context():
         return _svc(comment_id)
 
-def delete_comment(comment_id):
-    """Delete one comment and all nested replies, then return its post id.
+def delete_comment(comment_id, deleted_by=None):
+    """Soft-delete one comment and all nested replies, then return its post id.
 
     The comments UI supports replies of replies, so deleting only the parent
     would either leave broken children or depend on whichever foreign-key rule
     the local database happened to be created with. A recursive CTE keeps this
     behavior consistent across old and new database files.
+
+    When ``deleted_by`` is provided, the deletion is logged as an admin action
+    with an audit trail.
     """
     from campusshare.services.comment_service import delete_comment as _svc
     with _ensure_app_context():
-        return _svc(comment_id)
+        return _svc(comment_id, deleted_by=deleted_by)
+
+def restore_comment(comment_id, restored_by):
+    """恢复软删除的评论及其整棵子树（管理员操作）。"""
+    from campusshare.services.comment_service import restore_comment as _svc
+    with _ensure_app_context():
+        return _svc(comment_id, restored_by)
 
 def create_report(target_type, target_id, reporter_id, reason):
     """Create a moderation report for a post or comment."""
@@ -694,11 +727,11 @@ def release_report_review(report_id, admin_id):
     with _ensure_app_context():
         return _svc(report_id, admin_id)
 
-def resolve_report(report_id, admin_id, resolution, admin_note=""):
-    """原子完成已被当前管理员认领的举报。"""
+def resolve_report(report_id, admin_id, resolution, admin_note="", ip_address=None):
+    """原子完成已被当前管理员认领的举报（含内容快照 + 软删除 + 审计日志）。"""
     from campusshare.services.report_service import resolve_report as _svc
     with _ensure_app_context():
-        return _svc(report_id, admin_id, resolution, admin_note)
+        return _svc(report_id, admin_id, resolution, admin_note, ip_address=ip_address)
 
 def reopen_report_review(report_id, admin_id, resolution):
     """删除被举报内容失败时，把本次处理恢复为审核中。"""

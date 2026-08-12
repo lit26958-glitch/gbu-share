@@ -1,12 +1,23 @@
 """安全响应头中间件。
 
-为所有响应添加 CSP、HSTS、nosniff、frame 限制和 Referrer Policy。
+为所有响应添加 CSP（nonce 型）、HSTS、nosniff、frame 限制和 Referrer Policy。
+同时提供 TrustedHost 校验，防止 Host 头注入攻击。
 
-过渡阶段 CSP 使用 'unsafe-inline'（兼容现有内联脚本），
-Phase 6 将迁移到 nonce 型 CSP 并为所有 <script> 标签添加 nonce。
+CSP 策略：
+- script-src 使用 nonce：所有 <script> 标签必须携带 nonce 属性才能执行，
+  阻止注入的 inline 脚本。
+- script-src-attr 允许 'unsafe-inline'：兼容现有 onclick/onsubmit 等内联事件
+  处理器（后续逐步迁移到 addEventListener 后可移除）。
+- style-src 保留 'unsafe-inline'：内联样式迁移成本高且风险低于脚本注入。
 """
 
-from flask import Flask, g
+import secrets
+
+from flask import Flask, g, request
+
+
+# 始终允许的 Host（容器内健康检查用 127.0.0.1）
+_ALWAYS_ALLOWED_HOSTS = {"localhost", "127.0.0.1"}
 
 
 def init_security_headers(app: Flask):
@@ -14,17 +25,20 @@ def init_security_headers(app: Flask):
 
     @app.before_request
     def _generate_csp_nonce():
-        """为每个请求生成 CSP nonce（Phase 6 启用 nonce CSP 时使用）。"""
-        import secrets
+        """为每个请求生成 CSP nonce，供 <script> 标签和 CSP 头使用。"""
         g.csp_nonce = secrets.token_urlsafe(32)
 
     @app.after_request
     def _set_security_headers(response):
+        nonce = getattr(g, "csp_nonce", "")
+
         # --- Content-Security-Policy ---
-        # 过渡阶段：允许内联脚本和样式（Phase 6 迁移到 nonce）
+        # nonce 型 script-src：只有携带正确 nonce 的 <script> 才能执行
         csp_parts = [
             "default-src 'self'",
-            "script-src 'self' 'unsafe-inline'",
+            f"script-src 'self' 'nonce-{nonce}'",
+            # 内联事件处理器（onclick 等）暂时允许，后续迁移到 addEventListener
+            "script-src-attr 'unsafe-inline'",
             "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data: blob:",
             "font-src 'self'",
@@ -42,7 +56,7 @@ def init_security_headers(app: Flask):
                 from urllib.parse import urlparse
                 parsed = urlparse(api_base)
                 if parsed.scheme and parsed.netloc:
-                    csp_parts[5] = (
+                    csp_parts[6] = (
                         f"connect-src 'self' {parsed.scheme}://{parsed.netloc}"
                     )
 
@@ -70,6 +84,35 @@ def init_security_headers(app: Flask):
         )
 
         return response
+
+
+def init_trusted_host_check(app: Flask):
+    """注册 before_request 钩子，校验 Host 头防止 Host 头注入。
+
+    生产环境强制校验：只允许 TRUSTED_HOSTS 列表中的 Host。
+    开发/测试环境跳过校验。
+    始终允许 localhost / 127.0.0.1（容器内健康检查需要）。
+    """
+
+    @app.before_request
+    def _check_trusted_host():
+        if app.config.get("TESTING") or app.config.get("DEBUG"):
+            return None
+
+        trusted_hosts = set(app.config.get("TRUSTED_HOSTS", []))
+        if not trusted_hosts:
+            return None
+
+        # 始终允许 localhost（容器内健康检查）
+        allowed = trusted_hosts | _ALWAYS_ALLOWED_HOSTS
+
+        # request.host 包含端口，取 hostname 部分
+        host = request.host.split(":")[0].lower()
+        if host in allowed:
+            return None
+
+        from flask import abort
+        abort(400, description="Invalid Host header")
 
 
 def inject_nonce_to_templates(app: Flask):

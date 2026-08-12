@@ -16,9 +16,10 @@ campus_notes.db-wal
 # 临时迁移文件
 tmp_migration.db
 
-# 上传目录
+# 上传目录（公开 + 私密）
 uploads/
 static/uploads/
+private/
 
 # 日志
 flask-server.*.log

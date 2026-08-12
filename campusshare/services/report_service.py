@@ -213,6 +213,12 @@ def create_report(
     if target is None:
         raise ValueError("举报对象不存在")
 
+    # 评论举报的可见性校验（defense-in-depth，蓝图层已先行检查）
+    if target_type == "comment":
+        from campusshare.policies.comment_visibility import can_view_comment_by_id
+        if not can_view_comment_by_id(target_id, reporter_id):
+            raise ValueError("举报对象不存在")
+
     report = Report(
         post_id=target_id if target_type == "post" else None,
         comment_id=target_id if target_type == "comment" else None,
@@ -348,8 +354,12 @@ def resolve_report(
     admin_id: int,
     resolution: str,
     admin_note: str = "",
+    ip_address: Optional[str] = None,
 ) -> tuple[bool, Optional[dict]]:
     """原子完成已被当前管理员认领的举报。
+
+    使用 :func:`moderation_service.resolve_report_with_audit` 完成事务，
+    确保：内容快照保存 + 软删除内容 + 审计日志写入在同一事务中。
 
     旧 ``resolution`` 取值 ``"deleted"`` / ``"rejected"`` 在内部映射到
     ``ReportStatus.resolved`` / ``ReportStatus.dismissed``。
@@ -357,31 +367,15 @@ def resolve_report(
     返回 ``(是否成功, 处理后的举报 dict)`` 元组，与旧 database.py 运行时
     契约一致（blueprints 中 ``resolved, report_after = db.resolve_report(...)``）。
     """
-    if not is_admin(admin_id):
-        raise PermissionError("只有管理员才能处理举报")
+    from campusshare.services.moderation_service import resolve_report_with_audit
 
-    if resolution not in ("deleted", "rejected"):
-        raise ValueError("处理结果不正确")
-
-    new_status = _resolution_to_status(resolution)
-    result = db.session.execute(
-        db.update(Report)
-        .where(
-            Report.id == report_id,
-            Report.status == ReportStatus.reviewing,
-            Report.handler_admin_id == admin_id,
-        )
-        .values(
-            status=new_status,
-            handler_admin_id=admin_id,
-            handled_at=func.now(),
-            resolution=resolution,
-            admin_note=str(admin_note or "").strip()[:300],
-        )
+    return resolve_report_with_audit(
+        report_id=report_id,
+        admin_id=admin_id,
+        resolution=resolution,
+        admin_note=admin_note,
+        ip_address=ip_address,
     )
-    db.session.commit()
-
-    return result.rowcount == 1, get_report_by_id(report_id)
 
 
 def get_report_by_comment_and_reporter(

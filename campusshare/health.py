@@ -37,15 +37,30 @@ def register_health_checks(app: Flask):
 
         # --- 上传目录检查 ---
         try:
-            from app_utils.constants import POST_IMAGE_UPLOAD_DIR
-            if POST_IMAGE_UPLOAD_DIR.exists() and POST_IMAGE_UPLOAD_DIR.is_dir():
-                # 尝试写入临时文件验证权限
-                test_file = POST_IMAGE_UPLOAD_DIR / ".health_check"
-                test_file.write_text("ok", encoding="utf-8")
-                test_file.unlink()
+            from app_utils.constants import (
+                POST_IMAGE_UPLOAD_DIR,
+                COMMENT_IMAGE_UPLOAD_DIR,
+            )
+            upload_ok = True
+            upload_errors = []
+
+            for label, upload_dir in [
+                ("public", POST_IMAGE_UPLOAD_DIR),
+                ("private", COMMENT_IMAGE_UPLOAD_DIR),
+            ]:
+                if upload_dir.exists() and upload_dir.is_dir():
+                    # 尝试写入临时文件验证权限
+                    test_file = upload_dir / ".health_check"
+                    test_file.write_text("ok", encoding="utf-8")
+                    test_file.unlink()
+                else:
+                    upload_ok = False
+                    upload_errors.append(f"{label}: directory not found")
+
+            if upload_ok:
                 checks["uploads"] = "ok"
             else:
-                checks["uploads"] = "error: directory not found"
+                checks["uploads"] = f"error: {'; '.join(upload_errors)}"
                 all_ok = False
         except Exception as e:
             checks["uploads"] = f"error: {e}"

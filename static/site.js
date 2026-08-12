@@ -812,10 +812,13 @@
             const pending = appendMessage("bot", "正在检索站内内容并思考...");
 
             try {
+                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+                const csrfToken = csrfMeta ? csrfMeta.getAttribute("content") : "";
                 const response = await fetch("/api/ai/chat", {
                     method: "POST",
                     headers: {
-                        "Content-Type": "application/json"
+                        "Content-Type": "application/json",
+                        "X-CSRF-Token": csrfToken
                     },
                     body: JSON.stringify({
                         message: content,

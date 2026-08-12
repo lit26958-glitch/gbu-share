@@ -232,23 +232,24 @@ def resolve_report(report_id):
             session["user_id"],
             resolution,
             admin_note,
+            ip_address=request.remote_addr,
         )
         if not resolved:
             handler = row_to_dict(report_after).get("handler_admin_name") or "其他管理员"
             flash(f"此内容已在审核中，管理员：{handler}")
             return redirect(url_for("admin.notifications"))
 
+        # resolve_report_with_audit 已在同一事务中完成内容软删除，
+        # 此处只需清理上传文件（文件操作不在数据库事务中）。
         if resolution == "deleted":
             if report_before.get("target_type") == "post":
                 image_paths, attachment_path = collect_post_asset_paths(report_before.get("target_id"))
                 post = row_to_dict(db.get_post_by_id(report_before.get("target_id")))
                 if post:
                     ban_content_signature(post.get("title", ""), post.get("content", ""))
-                db.delete_post(report_before.get("target_id"))
                 cleanup_uploaded_assets(image_paths, attachment_path)
             else:
                 image_paths = collect_comment_asset_paths(report_before.get("target_id"))
-                db.delete_comment(report_before.get("target_id"))
                 cleanup_uploaded_assets(image_paths)
     except Exception:  # noqa: BLE001 - 数据删除失败时必须把审核状态交还给处理人
         if 'resolved' in locals() and resolved:
@@ -291,3 +292,88 @@ def resolve_report(report_id):
 
     flash(f"举报已处理：{result_text}")
     return redirect(url_for("admin.notifications"))
+
+
+@bp.route("/admin/user/<int:user_id>/ban", methods=["POST"])
+def ban_user(user_id):
+    """封禁用户。"""
+
+    if not session.get("user_id"):
+        return redirect(url_for("auth.login"))
+
+    if not db.is_admin(session.get("user_id")):
+        flash("只有管理员可以封禁用户")
+        return redirect(url_for("core.index"))
+
+    reason = request.form.get("reason", "").strip()
+
+    try:
+        ok = db.ban_user(user_id, session["user_id"], reason)
+        if ok:
+            flash("用户已被封禁")
+        else:
+            flash("用户不存在或已被封禁")
+    except ValueError as e:
+        flash(f"封禁失败：{e}")
+
+    return redirect(request.referrer or url_for("admin.dashboard"))
+
+
+@bp.route("/admin/user/<int:user_id>/unban", methods=["POST"])
+def unban_user(user_id):
+    """解封用户。"""
+
+    if not session.get("user_id"):
+        return redirect(url_for("auth.login"))
+
+    if not db.is_admin(session.get("user_id")):
+        flash("只有管理员可以解封用户")
+        return redirect(url_for("core.index"))
+
+    ok = db.unban_user(user_id, session["user_id"])
+    if ok:
+        flash("用户已被解封")
+    else:
+        flash("用户不存在或未被封禁")
+
+    return redirect(request.referrer or url_for("admin.dashboard"))
+
+
+@bp.route("/admin/post/<int:post_id>/restore", methods=["POST"])
+def restore_post(post_id):
+    """恢复软删除的帖子。"""
+
+    if not session.get("user_id"):
+        return redirect(url_for("auth.login"))
+
+    if not db.is_admin(session.get("user_id")):
+        flash("只有管理员可以恢复内容")
+        return redirect(url_for("core.index"))
+
+    ok = db.restore_post(post_id, session["user_id"])
+    if ok:
+        flash("帖子已恢复")
+    else:
+        flash("帖子不存在或未被删除")
+
+    return redirect(request.referrer or url_for("admin.dashboard"))
+
+
+@bp.route("/admin/comment/<int:comment_id>/restore", methods=["POST"])
+def restore_comment(comment_id):
+    """恢复软删除的评论。"""
+
+    if not session.get("user_id"):
+        return redirect(url_for("auth.login"))
+
+    if not db.is_admin(session.get("user_id")):
+        flash("只有管理员可以恢复内容")
+        return redirect(url_for("core.index"))
+
+    ok = db.restore_comment(comment_id, session["user_id"])
+    if ok:
+        flash("评论已恢复")
+    else:
+        flash("评论不存在或未被删除")
+
+    return redirect(request.referrer or url_for("admin.dashboard"))

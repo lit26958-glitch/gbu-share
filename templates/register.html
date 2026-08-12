@@ -65,7 +65,7 @@
             <button type="submit">注册</button>
         </form>
 
-        <script>
+        <script nonce="{{ csp_nonce }}">
             (function () {
                 var snoInput = document.getElementById("student_no");
                 var block = document.getElementById("invite-code-block");

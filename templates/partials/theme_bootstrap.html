@@ -6,7 +6,7 @@
    site.js 里的同名 bootstrapTheme() 仍保留，作为兜底 + 给切换按钮用。
    修改此文件请同步 static/site.js 顶部的 bootstrapTheme()。
    ============================================================ #}
-<script>
+<script nonce="{{ csp_nonce }}">
 (function () {
     try {
         var stored = window.localStorage.getItem("theme");

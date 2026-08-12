@@ -14,6 +14,7 @@ from .ai import bp as ai_bp
 from .announcements import bp as announcements_bp
 from .auth import bp as auth_bp
 from .core import bp as core_bp
+from .media import bp as media_bp
 from .posts import bp as posts_bp
 from .tree_hole import bp as tree_hole_bp
 from .users import bp as users_bp
@@ -33,3 +34,4 @@ def register_all(app):
     app.register_blueprint(tree_hole_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(ai_bp)
+    app.register_blueprint(media_bp)

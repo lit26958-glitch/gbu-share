@@ -181,6 +181,8 @@ def get_ai_public_context(
                     SELECT COUNT(*)
                     FROM comments
                     WHERE comments.post_id = posts.id
+                      AND comments.visibility = 'public'
+                      AND comments.deleted_at IS NULL
                 ) AS comment_count,
                 (
                     SELECT COUNT(*)
@@ -330,6 +332,8 @@ def get_ai_public_context(
                         SELECT COUNT(*)
                         FROM comments
                         WHERE comments.post_id = posts.id
+                          AND comments.visibility = 'public'
+                          AND comments.deleted_at IS NULL
                     ) AS comment_count
                 FROM posts
                 JOIN users ON posts.user_id = users.id

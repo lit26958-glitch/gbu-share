@@ -18,6 +18,7 @@ import database as db
 
 from app_utils.auth_helpers import _safe_next_target
 from app_utils.avatars import get_user_avatar_path
+from app_utils.csrf import get_csrf_token
 from app_utils.time_text import row_to_dict
 
 from campusshare.extensions import limiter
@@ -26,8 +27,14 @@ from campusshare.extensions import limiter
 bp = Blueprint("auth", __name__)
 
 
+def _login_key_func():
+    """登录限流 key：按 IP 分组（ProxyFix 修正后的真实 IP）。"""
+    return request.remote_addr or "unknown"
+
+
 @bp.route("/login", methods=["GET", "POST"])
-@limiter.limit("50 per 10 minutes", methods=["POST"])
+@limiter.limit("10 per minute", methods=["POST"], key_func=_login_key_func)
+@limiter.limit("30 per 10 minutes", methods=["POST"], key_func=_login_key_func)
 def login():
     """登录页面。"""
 
@@ -53,13 +60,22 @@ def login():
 
     user = row_to_dict(user)
 
+    # 封禁用户不能登录
+    if db.is_user_banned(user["id"]):
+        flash("该账号已被封禁，请联系管理员")
+        return render_template("login.html", next_target=safe_next or "")
+
+    # CSRF 令牌轮换：登录成功后生成新令牌，防止会话固定攻击
+    session.clear()
+    from app_utils.csrf import get_csrf_token as _gen_csrf
+
     session["user_id"] = user["id"]
     session["nickname"] = user["username"]
     session["student_no"] = user["student_no"]
     session["avatar"] = get_user_avatar_path(user["id"])
+    # 触发新 CSRF 令牌生成（旧令牌随 session.clear() 已失效）
+    _gen_csrf()
 
-    # 首页端点名最终是 "core.index"，迁移到 core 后会改；
-    # 当前阶段 page_index 还在 app.py 注册。
     return redirect(safe_next or url_for("core.index"))
 
 

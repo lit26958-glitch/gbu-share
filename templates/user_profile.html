@@ -380,7 +380,7 @@
 {% endblock %}
 
 {% block page_scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
 function toggleSignatureEditor(forceOpen) {
     const editor = document.getElementById("signature-editor");
 

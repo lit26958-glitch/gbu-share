@@ -30,7 +30,8 @@ die()  { printf '[restore][FATAL] %s\n' "$*" >&2; exit 1; }
 : "${RESTIC_PASSWORD:=}"
 
 RESTORE_DIR="/tmp/campusshare-restore"
-UPLOADS_DIR="/app/uploads"
+PUBLIC_UPLOADS_DIR="/app/static/uploads"
+PRIVATE_UPLOADS_DIR="/app/private"
 
 # ---- 参数解析 ----
 DRY_RUN=0
@@ -156,45 +157,73 @@ restore_postgres() {
 
 # ---- 查找上传卷 tar 文件 ----
 find_uploads_tar() {
-    UPLOAD_FILE=$(find "$RESTORE_DIR" -name 'uploads-*.tar.gz' -type f 2>/dev/null | head -n 1)
-    if [ -z "$UPLOAD_FILE" ]; then
-        warn "未在恢复目录中找到 uploads-*.tar.gz 文件。"
+    # 查找公开上传卷
+    PUBLIC_UPLOAD_FILE=$(find "$RESTORE_DIR" -name 'public-uploads-*.tar.gz' -type f 2>/dev/null | head -n 1)
+    if [ -z "$PUBLIC_UPLOAD_FILE" ]; then
+        warn "未在恢复目录中找到 public-uploads-*.tar.gz 文件。"
+    else
+        log "找到公开上传卷备份文件：$PUBLIC_UPLOAD_FILE"
+    fi
+
+    # 查找私密上传卷
+    PRIVATE_UPLOAD_FILE=$(find "$RESTORE_DIR" -name 'private-uploads-*.tar.gz' -type f 2>/dev/null | head -n 1)
+    if [ -z "$PRIVATE_UPLOAD_FILE" ]; then
+        warn "未在恢复目录中找到 private-uploads-*.tar.gz 文件。"
+    else
+        log "找到私密上传卷备份文件：$PRIVATE_UPLOAD_FILE"
+    fi
+
+    # 两个都没找到才返回失败
+    if [ -z "$PUBLIC_UPLOAD_FILE" ] && [ -z "$PRIVATE_UPLOAD_FILE" ]; then
         return 1
     fi
-    log "找到上传卷备份文件：$UPLOAD_FILE"
+}
+
+# ---- 恢复单个上传卷的辅助函数 ----
+_restore_one_volume() {
+    local tar_file="$1"
+    local target_dir="$2"
+    local label="$3"
+
+    if [ -z "$tar_file" ]; then
+        return 0
+    fi
+
+    if [ "$DRY_RUN" = "1" ]; then
+        log "[dry-run] 将执行 tar 解包到 ${target_dir}"
+        log "[dry-run] 备份文件：${tar_file}（$(wc -c < "$tar_file") bytes）"
+        log "[dry-run] 将覆盖目录：${target_dir}"
+        return 0
+    fi
+
+    log "警告：即将覆盖${label}目录 ${target_dir} 的内容！"
+    log "  3 秒后开始，按 Ctrl+C 取消 ..."
+    sleep 3
+
+    # 先备份当前目录（以防恢复错误）
+    if [ -d "$target_dir" ] && [ "$(ls -A "$target_dir" 2>/dev/null)" ]; then
+        local backup_ts
+        backup_ts=$(date -u '+%Y%m%dT%H%M%SZ')
+        log "将现有${label}目录备份为：${target_dir}.pre-restore-${backup_ts}"
+        mv "$target_dir" "${target_dir}.pre-restore-${backup_ts}" || warn "现有目录重命名失败。"
+    fi
+
+    mkdir -p "$(dirname "$target_dir")"
+
+    log "解包${label}卷 ..."
+    if ! tar -xzf "$tar_file" -C "$(dirname "$target_dir")"; then
+        die "${label}卷 tar 解包失败。"
+    fi
+
+    log "${label}卷恢复完成：${target_dir}"
 }
 
 # ---- 恢复上传卷 ----
 restore_uploads() {
     find_uploads_tar || return 0
 
-    if [ "$DRY_RUN" = "1" ]; then
-        log "[dry-run] 将执行 tar 解包到 ${UPLOADS_DIR}"
-        log "[dry-run] 备份文件：${UPLOAD_FILE}（$(wc -c < "$UPLOAD_FILE") bytes）"
-        log "[dry-run] 将覆盖目录：${UPLOADS_DIR}"
-        return 0
-    fi
-
-    log "警告：即将覆盖上传目录 ${UPLOADS_DIR} 的内容！"
-    log "  3 秒后开始，按 Ctrl+C 取消 ..."
-    sleep 3
-
-    # 先备份当前上传目录（以防恢复错误）
-    if [ -d "$UPLOADS_DIR" ] && [ "$(ls -A "$UPLOADS_DIR" 2>/dev/null)" ]; then
-        local backup_ts
-        backup_ts=$(date -u '+%Y%m%dT%H%M%SZ')
-        log "将现有上传目录备份为：${UPLOADS_DIR}.pre-restore-${backup_ts}"
-        mv "$UPLOADS_DIR" "${UPLOADS_DIR}.pre-restore-${backup_ts}" || warn "现有目录重命名失败。"
-    fi
-
-    mkdir -p "$(dirname "$UPLOADS_DIR")"
-
-    log "解包上传卷 ..."
-    if ! tar -xzf "$UPLOAD_FILE" -C "$(dirname "$UPLOADS_DIR")"; then
-        die "上传卷 tar 解包失败。"
-    fi
-
-    log "上传卷恢复完成：${UPLOADS_DIR}"
+    _restore_one_volume "$PUBLIC_UPLOAD_FILE" "$PUBLIC_UPLOADS_DIR" "公开上传"
+    _restore_one_volume "$PRIVATE_UPLOAD_FILE" "$PRIVATE_UPLOADS_DIR" "私密上传"
 }
 
 # ---- 清理 ----
@@ -212,7 +241,8 @@ main() {
     log "  dry-run：${DRY_RUN}"
     log "  restic 仓库：${BACKUP_REPOSITORY:-（未配置）}"
     log "  PostgreSQL：${POSTGRES_USER}@${POSTGRES_DB}"
-    log "  上传目录：${UPLOADS_DIR}"
+    log "  公开上传：${PUBLIC_UPLOADS_DIR}"
+    log "  私密上传：${PRIVATE_UPLOADS_DIR}"
     log "=============================================="
 
     check_restic

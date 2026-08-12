@@ -164,8 +164,7 @@ FAILED: list[tuple[str, str]] = []
 
 def step(name, fn):
     try:
-        with app.app_context():
-            fn()
+        fn()
         PASSED.append(name)
         print(f"  PASS {name}")
     except AssertionError as e:
@@ -180,194 +179,204 @@ def step(name, fn):
 
 def test_valid_invite_registration_succeeds():
     """正确邀请码注册成功，且邀请码被标记为已用。"""
-    reset_database()
-    create_first_admin()
-    code = make_invite(ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN)
+    with app.app_context():
+        reset_database()
+        create_first_admin()
+        code = make_invite(ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN)
 
-    user_id = db.register_user(ADMIN_SNO_2, "管理员2", PASSWORD, invite_code=code)
+        user_id = db.register_user(ADMIN_SNO_2, "管理员2", PASSWORD, invite_code=code)
 
-    assert user_id > 0, "应当返回有效的 user_id"
-    user = db.get_user_by_student_no(ADMIN_SNO_2)
-    assert user is not None, "用户应当存在"
-    assert db.is_admin(user["id"]) is True, "应当是站点管理员"
-    assert get_invite_status(code) == "used", "邀请码应当被标记为已用"
+        assert user_id > 0, "应当返回有效的 user_id"
+        user = db.get_user_by_student_no(ADMIN_SNO_2)
+        assert user is not None, "用户应当存在"
+        assert db.is_admin(user["id"]) is True, "应当是站点管理员"
+        assert get_invite_status(code) == "used", "邀请码应当被标记为已用"
 
 
 # ---- 2. 错误 bound_student_no 注册失败 -------------------------------------
 
 def test_wrong_bound_student_no_fails():
     """邀请码绑定的学号与注册学号不一致时，注册失败且邀请码不被消费。"""
-    reset_database()
-    create_first_admin()
-    # 创建绑定到 ADMIN_SNO_2 的码
-    code = make_invite(ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN)
+    with app.app_context():
+        reset_database()
+        create_first_admin()
+        # 创建绑定到 ADMIN_SNO_2 的码
+        code = make_invite(ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN)
 
-    # 用 ADMIN_SNO_3（也是 admin 段）去用这个码 → bound_student_no 不匹配
-    try:
-        db.register_user(ADMIN_SNO_3, "管理员3", PASSWORD, invite_code=code)
-        assert False, "bound_student_no 不匹配时应当抛出 ValueError"
-    except ValueError as e:
-        assert "学号" in str(e) or "不适用" in str(e), \
-            f"错误消息应提示学号不匹配，实际：{e}"
+        # 用 ADMIN_SNO_3（也是 admin 段）去用这个码 → bound_student_no 不匹配
+        try:
+            db.register_user(ADMIN_SNO_3, "管理员3", PASSWORD, invite_code=code)
+            assert False, "bound_student_no 不匹配时应当抛出 ValueError"
+        except ValueError as e:
+            assert "学号" in str(e) or "不适用" in str(e), \
+                f"错误消息应提示学号不匹配，实际：{e}"
 
-    # 邀请码不应被消费
-    assert get_invite_status(code) == "unused", "bound_student_no 不匹配不应消费码"
-    # 用户不应被创建
-    assert db.get_user_by_student_no(ADMIN_SNO_3) is None, "不应创建用户"
+        # 邀请码不应被消费
+        assert get_invite_status(code) == "unused", "bound_student_no 不匹配不应消费码"
+        # 用户不应被创建
+        assert db.get_user_by_student_no(ADMIN_SNO_3) is None, "不应创建用户"
 
 
 # ---- 3. 过期邀请码注册失败 --------------------------------------------------
 
 def test_expired_invite_fails():
     """过期的邀请码注册失败，且不被消费（状态保持 expired/unused 不变）。"""
-    reset_database()
-    create_first_admin()
-    code = make_invite(ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN, ttl_hours=1)
-    expire_invite_code(code)
+    with app.app_context():
+        reset_database()
+        create_first_admin()
+        code = make_invite(ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN, ttl_hours=1)
+        expire_invite_code(code)
 
-    try:
-        db.register_user(ADMIN_SNO_2, "管理员2", PASSWORD, invite_code=code)
-        assert False, "过期邀请码应当抛出 ValueError"
-    except ValueError as e:
-        assert "过期" in str(e), f"错误消息应提示过期，实际：{e}"
+        try:
+            db.register_user(ADMIN_SNO_2, "管理员2", PASSWORD, invite_code=code)
+            assert False, "过期邀请码应当抛出 ValueError"
+        except ValueError as e:
+            assert "过期" in str(e), f"错误消息应提示过期，实际：{e}"
 
-    assert db.get_user_by_student_no(ADMIN_SNO_2) is None, "不应创建用户"
+        assert db.get_user_by_student_no(ADMIN_SNO_2) is None, "不应创建用户"
 
 
 # ---- 4. 已用邀请码注册失败 --------------------------------------------------
 
 def test_used_invite_fails():
     """已使用的邀请码注册失败。"""
-    reset_database()
-    create_first_admin()
-    code = make_invite(ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN)
-    # 手动标记为已用
-    mark_invite_used(code)
+    with app.app_context():
+        reset_database()
+        create_first_admin()
+        code = make_invite(ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN)
+        # 手动标记为已用
+        mark_invite_used(code)
 
-    try:
-        db.register_user(ADMIN_SNO_2, "管理员2", PASSWORD, invite_code=code)
-        assert False, "已用邀请码应当抛出 ValueError"
-    except ValueError as e:
-        assert "已被使用" in str(e), f"错误消息应提示已使用，实际：{e}"
+        try:
+            db.register_user(ADMIN_SNO_2, "管理员2", PASSWORD, invite_code=code)
+            assert False, "已用邀请码应当抛出 ValueError"
+        except ValueError as e:
+            assert "已被使用" in str(e), f"错误消息应提示已使用，实际：{e}"
 
-    assert db.get_user_by_student_no(ADMIN_SNO_2) is None, "不应创建用户"
+        assert db.get_user_by_student_no(ADMIN_SNO_2) is None, "不应创建用户"
 
 
 # ---- 5. 角色 mismatch 邀请码注册失败 ---------------------------------------
 
 def test_wrong_role_invite_fails():
     """site_admin 邀请码不能用于 tree_hole_admin 学号段，反之亦然。"""
-    reset_database()
-    create_first_admin()
-    # 创建绑定到 TH_ADMIN_SNO_1 的 site_admin 码
-    # 注意：create_admin_invite_code 会校验 bound_student_no 与 role 匹配，
-    # 所以不能创建 role=site_admin 但 bound=tree_hole 段学号的码。
-    # 改为：创建一个 site_admin 码绑定到 ADMIN_SNO_2，然后让 TH_ADMIN_SNO_1 使用它。
-    # TH_ADMIN_SNO_1 的 required_role 是 tree_hole_admin，
-    # 而码的 role 是 site_admin → role 不匹配
-    code = make_invite(ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN)
+    with app.app_context():
+        reset_database()
+        create_first_admin()
+        # 创建绑定到 TH_ADMIN_SNO_1 的 site_admin 码
+        # 注意：create_admin_invite_code 会校验 bound_student_no 与 role 匹配，
+        # 所以不能创建 role=site_admin 但 bound=tree_hole 段学号的码。
+        # 改为：创建一个 site_admin 码绑定到 ADMIN_SNO_2，然后让 TH_ADMIN_SNO_1 使用它。
+        # TH_ADMIN_SNO_1 的 required_role 是 tree_hole_admin，
+        # 而码的 role 是 site_admin → role 不匹配
+        code = make_invite(ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN)
 
-    try:
-        db.register_user(TH_ADMIN_SNO_1, "树洞管理员1", PASSWORD, invite_code=code)
-        assert False, "角色不匹配的邀请码应当抛出 ValueError"
-    except ValueError as e:
-        assert "不适用" in str(e) or "学号段" in str(e), \
-            f"错误消息应提示角色不匹配，实际：{e}"
+        try:
+            db.register_user(TH_ADMIN_SNO_1, "树洞管理员1", PASSWORD, invite_code=code)
+            assert False, "角色不匹配的邀请码应当抛出 ValueError"
+        except ValueError as e:
+            assert "不适用" in str(e) or "学号段" in str(e), \
+                f"错误消息应提示角色不匹配，实际：{e}"
 
-    assert db.get_user_by_student_no(TH_ADMIN_SNO_1) is None, "不应创建用户"
-    assert get_invite_status(code) == "unused", "角色不匹配不应消费码"
+        assert db.get_user_by_student_no(TH_ADMIN_SNO_1) is None, "不应创建用户"
+        assert get_invite_status(code) == "unused", "角色不匹配不应消费码"
 
 
 # ---- 6. 昵称冲突不消费邀请码 ------------------------------------------------
 
 def test_nickname_conflict_does_not_consume_invite():
     """昵称冲突时注册失败，邀请码不被消费。"""
-    reset_database()
-    create_first_admin()
-    # 先创建一个叫 "重名昵称" 的普通用户
-    db.create_user(USER_SNO_1, "重名昵称", PASSWORD)
+    with app.app_context():
+        reset_database()
+        create_first_admin()
+        # 先创建一个叫 "重名昵称" 的普通用户
+        db.create_user(USER_SNO_1, "重名昵称", PASSWORD)
 
-    code = make_invite(ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN)
+        code = make_invite(ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN)
 
-    try:
-        db.register_user(ADMIN_SNO_2, "重名昵称", PASSWORD, invite_code=code)
-        assert False, "昵称冲突应当抛出 ValueError"
-    except ValueError as e:
-        assert "昵称" in str(e), f"错误消息应提示昵称冲突，实际：{e}"
+        try:
+            db.register_user(ADMIN_SNO_2, "重名昵称", PASSWORD, invite_code=code)
+            assert False, "昵称冲突应当抛出 ValueError"
+        except ValueError as e:
+            assert "昵称" in str(e), f"错误消息应提示昵称冲突，实际：{e}"
 
-    # 邀请码不应被消费
-    assert get_invite_status(code) == "unused", "昵称冲突不应消费邀请码"
-    # 用户不应被创建
-    assert db.get_user_by_student_no(ADMIN_SNO_2) is None, "不应创建用户"
+        # 邀请码不应被消费
+        assert get_invite_status(code) == "unused", "昵称冲突不应消费邀请码"
+        # 用户不应被创建
+        assert db.get_user_by_student_no(ADMIN_SNO_2) is None, "不应创建用户"
 
 
 # ---- 7. 普通用户无需邀请码注册成功 ------------------------------------------
 
 def test_regular_user_registration_without_invite():
     """普通学号段（01-80）不需要邀请码即可注册。"""
-    reset_database()
-    create_first_admin()
+    with app.app_context():
+        reset_database()
+        create_first_admin()
 
-    user_id = db.register_user(USER_SNO_1, "普通用户A", PASSWORD)
+        user_id = db.register_user(USER_SNO_1, "普通用户A", PASSWORD)
 
-    assert user_id > 0
-    user = db.get_user_by_student_no(USER_SNO_1)
-    assert user is not None
-    assert not db.is_admin(user["id"]), "普通用户不应当是管理员"
+        assert user_id > 0
+        user = db.get_user_by_student_no(USER_SNO_1)
+        assert user is not None
+        assert not db.is_admin(user["id"]), "普通用户不应当是管理员"
 
 
 # ---- 8. 管理员段无邀请码注册失败（无 bootstrap 例外） ------------------------
 
 def test_admin_segment_without_invite_fails():
     """管理员学号段（81-85）不提供邀请码时注册失败，即使库中没有任何管理员。"""
-    reset_database()
-    # 不创建任何管理员，直接尝试注册 admin 段学号
-    # 此时库中没有任何 site_admin，但 register_user 不应有 bootstrap 例外
-    try:
-        db.register_user(ADMIN_SNO_1, "管理员1", PASSWORD, invite_code="")
-        assert False, "管理员段无邀请码应当抛出 ValueError"
-    except ValueError as e:
-        assert "邀请码" in str(e), f"错误消息应提示需要邀请码，实际：{e}"
+    with app.app_context():
+        reset_database()
+        # 不创建任何管理员，直接尝试注册 admin 段学号
+        # 此时库中没有任何 site_admin，但 register_user 不应有 bootstrap 例外
+        try:
+            db.register_user(ADMIN_SNO_1, "管理员1", PASSWORD, invite_code="")
+            assert False, "管理员段无邀请码应当抛出 ValueError"
+        except ValueError as e:
+            assert "邀请码" in str(e), f"错误消息应提示需要邀请码，实际：{e}"
 
-    assert db.get_user_by_student_no(ADMIN_SNO_1) is None, "不应创建用户"
+        assert db.get_user_by_student_no(ADMIN_SNO_1) is None, "不应创建用户"
 
 
 # ---- 9. create_admin_invite_code 校验 bound_student_no 与 role 匹配 ----------
 
 def test_create_invite_validates_bound_student_no():
     """create_admin_invite_code 校验 bound_student_no 与 role 匹配。"""
-    reset_database()
-    create_first_admin()
-    admin_id = db.get_user_by_student_no(ADMIN_SNO_1)["id"]
+    with app.app_context():
+        reset_database()
+        create_first_admin()
+        admin_id = db.get_user_by_student_no(ADMIN_SNO_1)["id"]
 
-    # site_admin role 绑定到 tree_hole 段学号 → 应失败
-    try:
-        db.create_admin_invite_code(admin_id, TH_ADMIN_SNO_1, db.INVITE_ROLE_SITE_ADMIN)
-        assert False, "site_admin 绑定 tree_hole 段学号应当抛出 ValueError"
-    except ValueError as e:
-        assert "学号段" in str(e) or "站点管理员" in str(e), \
-            f"错误消息应提示学号段不匹配，实际：{e}"
+        # site_admin role 绑定到 tree_hole 段学号 → 应失败
+        try:
+            db.create_admin_invite_code(admin_id, TH_ADMIN_SNO_1, db.INVITE_ROLE_SITE_ADMIN)
+            assert False, "site_admin 绑定 tree_hole 段学号应当抛出 ValueError"
+        except ValueError as e:
+            assert "学号段" in str(e) or "站点管理员" in str(e), \
+                f"错误消息应提示学号段不匹配，实际：{e}"
 
-    # tree_hole_admin role 绑定到 admin 段学号 → 应失败
-    try:
-        db.create_admin_invite_code(admin_id, ADMIN_SNO_2, db.INVITE_ROLE_TREE_HOLE_ADMIN)
-        assert False, "tree_hole_admin 绑定 admin 段学号应当抛出 ValueError"
-    except ValueError as e:
-        assert "学号段" in str(e) or "树洞管理员" in str(e), \
-            f"错误消息应提示学号段不匹配，实际：{e}"
+        # tree_hole_admin role 绑定到 admin 段学号 → 应失败
+        try:
+            db.create_admin_invite_code(admin_id, ADMIN_SNO_2, db.INVITE_ROLE_TREE_HOLE_ADMIN)
+            assert False, "tree_hole_admin 绑定 admin 段学号应当抛出 ValueError"
+        except ValueError as e:
+            assert "学号段" in str(e) or "树洞管理员" in str(e), \
+                f"错误消息应提示学号段不匹配，实际：{e}"
 
-    # 正确匹配应当成功
-    code = db.create_admin_invite_code(admin_id, ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN)
-    assert isinstance(code, str) and len(code) > 0, "应当返回有效的邀请码字符串"
+        # 正确匹配应当成功
+        code = db.create_admin_invite_code(admin_id, ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN)
+        assert isinstance(code, str) and len(code) > 0, "应当返回有效的邀请码字符串"
 
 
 # ---- 10. 并发注册：同一邀请码只有一个成功 -----------------------------------
 
 def test_concurrent_registration_only_one_succeeds():
     """两个线程同时用同一个邀请码注册：恰好一个成功，另一个失败。"""
-    reset_database()
-    create_first_admin()
-    code = make_invite(ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN)
+    with app.app_context():
+        reset_database()
+        create_first_admin()
+        code = make_invite(ADMIN_SNO_2, db.INVITE_ROLE_SITE_ADMIN)
 
     results = {"success": 0, "failure": 0}
     lock = threading.Lock()
@@ -405,7 +414,8 @@ def test_concurrent_registration_only_one_succeeds():
         f"应当恰好 1 个失败，实际 success={results['success']}, failure={results['failure']}"
 
     # 邀请码应当已被消费
-    assert get_invite_status(code) == "used", "并发后邀请码应当被标记为已用"
+    with app.app_context():
+        assert get_invite_status(code) == "used", "并发后邀请码应当被标记为已用"
 
 
 # ----------------------------------------------------------------------

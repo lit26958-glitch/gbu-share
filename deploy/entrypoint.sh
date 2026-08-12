@@ -90,10 +90,12 @@ main() {
     # 执行迁移
     run_migrations
 
-    # 创建上传根目录（若不存在）
-    : "${UPLOAD_ROOT:=/app/uploads}"
-    mkdir -p "$UPLOAD_ROOT"
-    log "上传目录：$UPLOAD_ROOT"
+    # 创建上传目录（若不存在）
+    : "${PUBLIC_UPLOAD_ROOT:=/app/static/uploads}"
+    : "${PRIVATE_UPLOAD_ROOT:=/app/private}"
+    mkdir -p "$PUBLIC_UPLOAD_ROOT" "$PRIVATE_UPLOAD_ROOT"
+    log "公开上传目录：$PUBLIC_UPLOAD_ROOT"
+    log "私密上传目录：$PRIVATE_UPLOAD_ROOT"
 
     # 执行 CMD（gunicorn）
     if [ "$#" -gt 0 ]; then

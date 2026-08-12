@@ -248,7 +248,7 @@
 
 {% block page_scripts %}
 
-<script>
+<script nonce="{{ csp_nonce }}">
 const maxPollOptions = {{ max_poll_options }};
 const maxAttachmentSize = {{ max_attachment_size_mb }} * 1024 * 1024;
 const maxPostTags = {{ max_post_tags }};

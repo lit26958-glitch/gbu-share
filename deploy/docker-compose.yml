@@ -28,7 +28,9 @@ volumes:
     driver: local
   redis_data:
     driver: local
-  uploads:
+  public_uploads:
+    driver: local
+  private_uploads:
     driver: local
   backup_local:
     driver: local
@@ -117,15 +119,23 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       TRUSTED_HOSTS: ${TRUSTED_HOSTS:-}
-      UPLOAD_ROOT: ${UPLOAD_ROOT:-/app/uploads}
+      PUBLIC_UPLOAD_ROOT: ${PUBLIC_UPLOAD_ROOT:-/app/static/uploads}
+      PRIVATE_UPLOAD_ROOT: ${PRIVATE_UPLOAD_ROOT:-/app/private}
       AI_ENABLED: ${AI_ENABLED:-0}
       DEEPSEEK_API_BASE: ${DEEPSEEK_API_BASE:-}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-dsflash}
+      # 反向代理修复（Task 6）：Caddy 传递 X-Forwarded-For/Proto
+      PROXY_FIX_X_FOR: ${PROXY_FIX_X_FOR:-1}
+      PROXY_FIX_X_PROTO: ${PROXY_FIX_X_PROTO:-1}
+      # 限流（生产默认启用，使用 Redis 存储）
+      RATELIMIT_ENABLED: ${RATELIMIT_ENABLED:-1}
       TZ: ${TZ:-Asia/Shanghai}
     volumes:
-      # 上传文件持久化卷
-      - uploads:/app/uploads
+      # 公开上传文件持久化卷（帖子图片、公告图片、头像、背景图）
+      - public_uploads:/app/static/uploads
+      # 私密上传文件持久化卷（评论图片、附件）
+      - private_uploads:/app/private
     expose:
       - "8000"
     # 非 root 运行（Dockerfile 中已声明 USER campusshare）
@@ -191,8 +201,10 @@ services:
     volumes:
       # 只读挂载 PostgreSQL 数据目录（用于文件级一致性快照参考）
       - postgres_data:/var/lib/postgresql/data:ro
-      # 上传卷（用于 tar 打包）
-      - uploads:/app/uploads:ro
+      # 公开上传卷（用于 tar 打包）
+      - public_uploads:/app/static/uploads:ro
+      # 私密上传卷（用于 tar 打包）
+      - private_uploads:/app/private:ro
       # 本地备份副本持久化卷（保留最近 3 份以防 restic 故障）
       - backup_local:/backups
     # entrypoint 由 Dockerfile backup 阶段定义（tini + backup.sh）

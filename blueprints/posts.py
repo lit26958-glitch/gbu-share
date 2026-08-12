@@ -81,6 +81,7 @@ from app_utils.uploads import (
 from app_utils.anonymity import _row_field  # noqa: F401  (used inside build_comments_view)
 
 from campusshare.extensions import limiter
+from campusshare.policies.comment_visibility import can_interact_with_comment
 
 
 bp = Blueprint("posts", __name__)
@@ -585,8 +586,10 @@ def delete(post_id):
         )
 
     image_paths, attachment_path = collect_post_asset_paths(post_id)
-    db.delete_post(post_id)
-    cleanup_uploaded_assets(image_paths, attachment_path)
+    # 管理员删除时传入 deleted_by 以写入审计日志
+    deleted_by = session["user_id"] if (is_admin_user and not is_owner) else None
+    db.delete_post(post_id, deleted_by=deleted_by)
+    # 软删除：30 天保留期内不删除对应文件，由 purge-deleted CLI 统一清理
 
     flash("帖子已删除")
     return redirect(url_for("core.index"))
@@ -934,8 +937,12 @@ def delete_comment(comment_id):
         return redirect(url_for("posts.detail", post_id=post_id))
 
     image_paths = collect_comment_asset_paths(comment_id)
-    db.delete_comment(comment_id)
-    cleanup_uploaded_assets(image_paths)
+    # 管理员删除时传入 deleted_by 以写入审计日志
+    is_admin_user = db.is_admin(session.get("user_id"))
+    is_owner = comment_row.get("user_id") == session.get("user_id")
+    deleted_by = session["user_id"] if (is_admin_user and not is_owner) else None
+    db.delete_comment(comment_id, deleted_by=deleted_by)
+    # 软删除：30 天保留期内不删除对应文件，由 purge-deleted CLI 统一清理
     flash("评论已删除")
     return redirect(url_for("posts.detail", post_id=post_id))
 
@@ -985,6 +992,11 @@ def like_comment(comment_id, post_id):
     guard = require_login_or_json("like_comment")
     if guard is not None:
         return guard
+
+    # 可见性校验：必须能看到评论才能点赞
+    if not can_interact_with_comment(comment_id, session.get("user_id")):
+        flash("评论不存在")
+        return redirect(url_for("posts.detail", post_id=post_id))
 
     if not db.is_comment_in_post(comment_id, post_id):
         flash("评论不存在或不属于当前帖子")
@@ -1072,6 +1084,15 @@ def report(target_type, target_id):
     guard = require_login_or_json("report")
     if guard is not None:
         return guard
+
+    # 评论举报需要可见性校验：看不到的评论不允许举报
+    if target_type == "comment":
+        if not can_interact_with_comment(target_id, session.get("user_id")):
+            flash("评论不存在")
+            redirect_post_id = request.form.get("post_id", "").strip()
+            if redirect_post_id:
+                return redirect(url_for("posts.detail", post_id=redirect_post_id))
+            return redirect(url_for("core.index"))
 
     reason = request.form.get("reason", "").strip()
     redirect_post_id = request.form.get("post_id", "").strip()

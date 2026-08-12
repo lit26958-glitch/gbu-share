@@ -97,13 +97,85 @@ def register_cli_commands(app: Flask):
     @click.option("--dry-run", is_flag=True, help="只输出将清理的内容，不实际删除")
     @with_appcontext
     def purge_deleted(dry_run):
-        """清理过期软删除内容（30 天后）。"""
+        """清理过期软删除内容（超过 30 天）。
+
+        \b
+        用法:
+            flask purge-deleted --dry-run   # 预览将清理的内容
+            flask purge-deleted              # 实际清理
+
+        \b
+        清理范围:
+            - 超过 30 天的软删除帖子（物理删除记录）
+            - 超过 30 天的软删除评论（物理删除记录 + 关联点赞/提及）
+            - 关联的上传文件（如果可收集）
+
+        \b
+        保留:
+            - 30 天内的软删除内容（可恢复）
+            - 举报记录中的内容快照（永久保留）
+        """
+        from campusshare.services.moderation_service import purge_deleted as _purge
+
+        def file_collector(post_ids, comment_ids):
+            """收集要清理的文件路径。"""
+            from app_utils.uploads import collect_post_asset_paths, collect_comment_asset_paths
+            import database as db_module
+
+            files = []
+            for pid in post_ids:
+                images, attachment = collect_post_asset_paths(pid)
+                files.extend(images)
+                if attachment:
+                    files.append(attachment.get("path") if isinstance(attachment, dict) else attachment)
+            for cid in comment_ids:
+                files.extend(collect_comment_asset_paths(cid))
+            return files
+
         if dry_run:
-            click.echo("Dry run 模式：以下内容将被清理（30 天前软删除的）")
-            click.echo("（此命令将在 Phase 4 软删除功能实现后完整生效）")
+            click.echo("Dry run 模式：以下内容将被清理（超过 30 天的软删除记录）\n")
+
+        result = _purge(dry_run=dry_run, file_collector=file_collector)
+
+        if dry_run:
+            candidates = result.get("candidates", {})
+            posts = candidates.get("posts", [])
+            comments = candidates.get("comments", [])
+
+            click.echo(f"帖子：{result['posts_purged']} 条")
+            for p in posts:
+                click.echo(f"  ID={p['id']}  title={p['title'][:40]}  deleted_at={p['deleted_at']}")
+
+            click.echo(f"\n评论：{result['comments_purged']} 条")
+            for c in comments[:20]:
+                click.echo(f"  ID={c['id']}  post_id={c['post_id']}  deleted_at={c['deleted_at']}")
+            if len(comments) > 20:
+                click.echo(f"  ... 还有 {len(comments) - 20} 条")
+
+            files = result.get("files_collected", [])
+            click.echo(f"\n关联文件：{len(files)} 个")
+            for f in files[:10]:
+                click.echo(f"  {f}")
+            if len(files) > 10:
+                click.echo(f"  ... 还有 {len(files) - 10} 个")
+
+            click.echo("\n（dry-run 模式，未实际删除任何数据）")
         else:
-            click.echo("清理过期软删除内容...")
-            click.echo("（此命令将在 Phase 4 软删除功能实现后完整生效）")
+            click.echo(f"清理完成：")
+            click.echo(f"  帖子：{result['posts_purged']} 条")
+            click.echo(f"  评论：{result['comments_purged']} 条")
+            click.echo(f"  文件：{len(result.get('files_collected', []))} 个")
+
+            # 实际删除文件
+            from app_utils.uploads import delete_uploaded_image, delete_uploaded_attachment
+            for file_path in result.get("files_collected", []):
+                try:
+                    if file_path.startswith("uploads/") or file_path.startswith("comments/"):
+                        delete_uploaded_image(file_path)
+                    else:
+                        delete_uploaded_attachment(file_path)
+                except OSError:
+                    pass
 
     @app.cli.command("import-sqlite")
     @click.argument(

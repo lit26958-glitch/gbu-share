@@ -410,7 +410,7 @@
                     {% if comment.images %}
                         <div class="comment-images">
                             {% for image in comment.images %}
-                                <img src="{{ url_for('static', filename=image) }}"
+                                <img src="{{ url_for('media.comment_image', filename=image|basename) }}"
                                      class="comment-image"
                                      alt="{% if depth == 0 %}评论图片{% else %}回复图片{% endif %}">
                             {% endfor %}

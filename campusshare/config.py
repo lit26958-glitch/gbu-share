@@ -43,7 +43,18 @@ class Config:
     REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 
     # --- 上传 ---
-    UPLOAD_ROOT = os.environ.get("UPLOAD_ROOT", str(BASE_DIR / "uploads"))
+    # 公开上传根目录：帖子图片、公告图片、头像、背景图
+    # 开发默认在 static/uploads/ 下，由 Flask static 直接服务
+    PUBLIC_UPLOAD_ROOT = os.environ.get(
+        "PUBLIC_UPLOAD_ROOT",
+        str(BASE_DIR / "static" / "uploads"),
+    )
+    # 私密上传根目录：评论图片、附件
+    # 不在 static 下，必须经过鉴权路由才能访问
+    PRIVATE_UPLOAD_ROOT = os.environ.get(
+        "PRIVATE_UPLOAD_ROOT",
+        str(BASE_DIR / "private"),
+    )
     MAX_CONTENT_LENGTH = 32 * 1024 * 1024  # 32 MB
     MAX_FORM_MEMORY_SIZE = 2 * 1024 * 1024  # 2 MB（背景裁剪 Base64）
 
@@ -75,6 +86,14 @@ class Config:
     RATELIMIT_STORAGE_URI = "memory://"
     RATELIMIT_HEADERS_ENABLED = True
     RATELIMIT_ENABLED = _env_bool("RATELIMIT_ENABLED", True)
+
+    # --- 反向代理 ---
+    # Caddy 传递 X-Forwarded-For / X-Forwarded-Proto / X-Real-IP；
+    # ProxyFix x_for=1 表示信任最后一跳（Caddy），忽略客户端伪造的追加值。
+    PROXY_FIX_X_FOR = int(os.environ.get("PROXY_FIX_X_FOR", "1"))
+    PROXY_FIX_X_PROTO = int(os.environ.get("PROXY_FIX_X_PROTO", "1"))
+    PROXY_FIX_X_HOST = int(os.environ.get("PROXY_FIX_X_HOST", "0"))
+    PROXY_FIX_X_PREFIX = int(os.environ.get("PROXY_FIX_X_PREFIX", "0"))
 
     # --- 备份 ---
     BACKUP_PG_HOST = os.environ.get("BACKUP_PG_HOST", "postgres")

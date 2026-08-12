@@ -2,28 +2,48 @@
 
 注意 BASE_DIR 是项目根目录（GBU_campus_notes/），定义为本模块所在目录的父目录。
 所有路径常量都基于它推导。
+
+上传根目录可通过环境变量覆盖：
+- PUBLIC_UPLOAD_ROOT：公开文件根目录（帖子图片、公告图片、头像、背景图）
+  开发默认 static/uploads/，由 Flask static 直接服务
+- PRIVATE_UPLOAD_ROOT：私密文件根目录（评论图片、附件）
+  开发默认 private/，必须经过鉴权路由访问
 """
 
+import os
 from pathlib import Path
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# 上传目录（绝对路径）
-POST_IMAGE_UPLOAD_DIR = BASE_DIR / "static" / "uploads" / "posts"
-POST_ATTACHMENT_UPLOAD_DIR = BASE_DIR / "uploads" / "attachments"
-ANNOUNCEMENT_IMAGE_UPLOAD_DIR = BASE_DIR / "static" / "uploads" / "announcements"
-COMMENT_IMAGE_UPLOAD_DIR = BASE_DIR / "static" / "uploads" / "comments"
-USER_AVATAR_UPLOAD_DIR = BASE_DIR / "static" / "uploads" / "avatars"
-USER_BACKGROUND_UPLOAD_DIR = BASE_DIR / "static" / "uploads" / "backgrounds"
+# 上传根目录（可通过环境变量覆盖，Docker 中由 .env 注入）
+PUBLIC_UPLOAD_ROOT = Path(
+    os.environ.get("PUBLIC_UPLOAD_ROOT", str(BASE_DIR / "static" / "uploads"))
+)
+PRIVATE_UPLOAD_ROOT = Path(
+    os.environ.get("PRIVATE_UPLOAD_ROOT", str(BASE_DIR / "private"))
+)
 
-# 保存到数据库里的静态路径前缀
+# 公开上传目录（由 Flask static 直接服务，路径前缀需与 static 目录结构一致）
+POST_IMAGE_UPLOAD_DIR = PUBLIC_UPLOAD_ROOT / "posts"
+ANNOUNCEMENT_IMAGE_UPLOAD_DIR = PUBLIC_UPLOAD_ROOT / "announcements"
+USER_AVATAR_UPLOAD_DIR = PUBLIC_UPLOAD_ROOT / "avatars"
+USER_BACKGROUND_UPLOAD_DIR = PUBLIC_UPLOAD_ROOT / "backgrounds"
+
+# 私密上传目录（经过鉴权路由访问，不暴露在 static 下）
+COMMENT_IMAGE_UPLOAD_DIR = PRIVATE_UPLOAD_ROOT / "comments"
+POST_ATTACHMENT_UPLOAD_DIR = PRIVATE_UPLOAD_ROOT / "attachments"
+
+# 保存到数据库里的路径前缀
+# 公开图片：以 "uploads/" 开头，与 static/uploads/ 目录结构匹配
 POST_IMAGE_STATIC_PREFIX = "uploads/posts"
 ANNOUNCEMENT_IMAGE_STATIC_PREFIX = "uploads/announcements"
-COMMENT_IMAGE_STATIC_PREFIX = "uploads/comments"
 USER_AVATAR_STATIC_PREFIX = "uploads/avatars"
 USER_BACKGROUND_STATIC_PREFIX = "uploads/backgrounds"
+# 私密评论图片：以 "comments/" 开头，不与 static 冲突
+# media 路由根据此前缀在数据库中查找关联评论
+COMMENT_IMAGE_STATIC_PREFIX = "comments"
 
 # 默认头像路径：注意这里是 static 目录下的相对路径
 DEFAULT_AVATAR_PATH = "avatars/default.png"

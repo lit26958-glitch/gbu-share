@@ -300,23 +300,41 @@ def save_comment_images(files):
 
 
 def delete_uploaded_image(static_path):
-    """Delete one image saved under static/uploads when a DB operation fails."""
+    """Delete one image saved under static/uploads or private/comments.
+
+    Public images (posts, announcements, avatars, backgrounds) are stored
+    under ``static/uploads/`` and referenced as ``uploads/xxx``.
+    Private comment images are stored under ``private/comments/`` and
+    referenced as ``comments/xxx``.
+    """
 
     static_path = str(static_path or "").strip().replace("\\", "/")
 
-    if not static_path.startswith("uploads/"):
+    if not static_path:
         return
 
-    target = (BASE_DIR / "static" / static_path).resolve()
-    uploads_root = (BASE_DIR / "static" / "uploads").resolve()
-
-    try:
-        target.relative_to(uploads_root)
-    except ValueError:
+    # 公开图片：uploads/posts/xxx.png, uploads/avatars/xxx.png 等
+    if static_path.startswith("uploads/"):
+        target = (BASE_DIR / "static" / static_path).resolve()
+        uploads_root = (BASE_DIR / "static" / "uploads").resolve()
+        try:
+            target.relative_to(uploads_root)
+        except ValueError:
+            return
+        if target.is_file():
+            target.unlink()
         return
 
-    if target.is_file():
-        target.unlink()
+    # 私密评论图片：comments/xxx.png
+    if static_path.startswith("comments/"):
+        target = COMMENT_IMAGE_UPLOAD_DIR / Path(static_path).name
+        try:
+            target.resolve().relative_to(COMMENT_IMAGE_UPLOAD_DIR.resolve())
+        except ValueError:
+            return
+        if target.is_file():
+            target.unlink()
+        return
 
 
 def delete_uploaded_attachment(filename):

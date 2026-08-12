@@ -569,6 +569,36 @@ def list_admin_invite_codes(limit: int = 20) -> list[dict]:
 
 
 # =====================================================
+# 用户封禁 / 解封
+# =====================================================
+
+def ban_user(
+    user_id: int,
+    admin_id: int,
+    reason: str = "",
+) -> bool:
+    """封禁用户（委托到 moderation_service）。
+
+    被封禁用户不能登录、不能发帖/评论/点赞/举报。
+    不允许封禁管理员或系统虚拟账号。
+    """
+    from campusshare.services.moderation_service import ban_user as _ban
+    return _ban(user_id, admin_id, reason)
+
+
+def unban_user(user_id: int, admin_id: int) -> bool:
+    """解封用户（委托到 moderation_service）。"""
+    from campusshare.services.moderation_service import unban_user as _unban
+    return _unban(user_id, admin_id)
+
+
+def is_user_banned(user_id: Optional[int]) -> bool:
+    """检查用户是否被封禁。"""
+    from campusshare.services.moderation_service import is_user_banned as _check
+    return _check(user_id)
+
+
+# =====================================================
 # 用户资料更新
 # =====================================================
 

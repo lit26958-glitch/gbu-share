@@ -37,16 +37,10 @@
     }
 
     # 安全响应头
+    # 注意：CSP、HSTS、X-Frame-Options、X-Content-Type-Options、Referrer-Policy、
+    # Permissions-Policy 由 Flask（campusshare/security.py）统一设置，含 CSP nonce。
+    # Caddy 仅移除 Server 头（Flask 无法移除），避免重复或冲突。
     header {
-        # 严格传输安全：1 年，含子域名
-        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
-        # 防止 MIME 嗅探
-        X-Content-Type-Options "nosniff"
-        # 点击劫持防护
-        X-Frame-Options "SAMEORIGIN"
-        # Referrer 策略
-        Referrer-Policy "strict-origin-when-cross-origin"
-        # 移除暴露版本号的服务器头
         -Server
     }
 

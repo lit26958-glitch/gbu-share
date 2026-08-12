@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import func, select
@@ -225,12 +226,21 @@ def get_comment_by_id(comment_id: int) -> Optional[dict]:
     return _comment_to_dict(comment, author)
 
 
-def delete_comment(comment_id: int) -> Optional[int]:
-    """递归删除评论及其所有子回复，返回被删评论的 ``post_id``。
+def delete_comment(comment_id: int, deleted_by: Optional[int] = None) -> Optional[int]:
+    """递归软删除评论及其所有子回复，返回被删评论的 ``post_id``。
 
-    同时删除关联的 ``comment_likes`` 和 ``comment_mentions``。
+    保持现有「整棵回复子树删除」语义，但改成整棵软删除：
+    只设置 ``deleted_at`` / ``deleted_by``，不物理删除记录。
+    30 天后由 ``purge-deleted`` CLI 命令统一清理。
+
+    ``deleted_by`` 为管理员 ID 时走审计日志流程；
+    为 None 时表示用户自行删除（不写审计日志）。
     评论不存在时返回 ``None``。
     """
+    if deleted_by is not None:
+        from campusshare.services.moderation_service import soft_delete_comment
+        return soft_delete_comment(comment_id, deleted_by)
+
     comment = db.session.execute(
         select(Comment.id, Comment.post_id).where(Comment.id == comment_id)
     ).first()
@@ -241,23 +251,26 @@ def delete_comment(comment_id: int) -> Optional[int]:
 
     # 递归收集整棵子树
     comment_ids = _collect_subtree_ids(comment_id)
+    now = datetime.utcnow()
 
-    if comment_ids:
-        # 删除关联的 comment_likes
-        db.session.execute(
-            db.delete(CommentLike).where(CommentLike.comment_id.in_(comment_ids))
+    # 批量软删除：只更新未删除的
+    db.session.execute(
+        db.update(Comment)
+        .where(
+            Comment.id.in_(comment_ids),
+            Comment.deleted_at.is_(None),
         )
-        # 删除关联的 comment_mentions
-        db.session.execute(
-            db.delete(CommentMention).where(CommentMention.comment_id.in_(comment_ids))
-        )
-        # 删除评论本身
-        db.session.execute(
-            db.delete(Comment).where(Comment.id.in_(comment_ids))
-        )
+        .values(deleted_at=now, deleted_by=None)
+    )
 
     db.session.commit()
     return post_id
+
+
+def restore_comment(comment_id: int, restored_by: int) -> Optional[int]:
+    """恢复软删除的评论及其整棵子树（管理员操作）。"""
+    from campusshare.services.moderation_service import restore_comment as _restore
+    return _restore(comment_id, restored_by)
 
 
 def get_comment_mentions(comment_id: int) -> list[dict]:
@@ -299,6 +312,8 @@ def get_mentions_for_post(post_id: int) -> dict[int, list[dict]]:
 def can_view_private_comment(comment_row: dict, viewer_user_id: Optional[int]) -> bool:
     """判断 viewer 能否看到这条私聊评论。
 
+    委托到统一策略模块 :mod:`campusshare.policies.comment_visibility`。
+
     ``comment_row`` 必须包含 ``id``、``user_id``、``private_to_mentions``。
     可见条件（任一即可）：
       1. 非私聊评论 → 所有人都能看（直接 True）
@@ -308,23 +323,9 @@ def can_view_private_comment(comment_row: dict, viewer_user_id: Optional[int]) -
 
     未登录用户对私聊评论永远不可见。
     """
-    if not int(comment_row.get("private_to_mentions") or 0):
-        return True
-    if not viewer_user_id:
-        return False
-    viewer_user_id = int(viewer_user_id)
-    if int(comment_row["user_id"]) == viewer_user_id:
-        return True
-    if is_admin(viewer_user_id):
-        return True
+    from campusshare.policies.comment_visibility import can_view_comment
 
-    hit = db.session.execute(
-        select(CommentMention.id).where(
-            CommentMention.comment_id == comment_row["id"],
-            CommentMention.user_id == viewer_user_id,
-        )
-    ).first()
-    return hit is not None
+    return can_view_comment(comment_row, viewer_user_id)
 
 
 def is_comment_in_post(comment_id: int, post_id: int) -> bool:

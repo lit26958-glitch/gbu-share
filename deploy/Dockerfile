@@ -51,7 +51,12 @@ ENV PATH="/app/venv/bin:${PATH}" \
 COPY --chown=campusshare:campusshare . /app
 
 # 创建上传目录并归属非 root 用户
-RUN mkdir -p /app/uploads \
+RUN mkdir -p /app/static/uploads/posts \
+             /app/static/uploads/announcements \
+             /app/static/uploads/avatars \
+             /app/static/uploads/backgrounds \
+             /app/private/comments \
+             /app/private/attachments \
     && chown -R campusshare:campusshare /app
 
 # 确保启动脚本可执行（Windows 构建源不保留 +x）

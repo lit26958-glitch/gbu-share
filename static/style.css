@@ -8915,3 +8915,39 @@ h4,
 :root[data-theme="dark"] .hot-strip-newbie .hot-strip-rank {
     color: #74dca5;
 }
+
+
+/* Compact mobile pagination and post deletion controls. */
+@media (max-width: 900px) {
+    .pagination-bar {
+        gap: 7px;
+        margin: 16px 0 6px;
+    }
+
+    .pagination-bar .page-link,
+    .pagination-bar .page-status {
+        min-height: 30px;
+        padding: 5px 8px;
+        border-radius: 7px;
+        font-size: 11px;
+        line-height: 1.2;
+    }
+
+    .forum-card-delete {
+        margin-top: 5px;
+    }
+
+    .forum-card-delete .delete-btn {
+        min-height: 26px;
+        padding: 4px 7px;
+        border-radius: 6px;
+        font-size: 10px;
+        line-height: 1.1;
+    }
+
+    .detail-actions .delete-btn {
+        min-height: 28px;
+        padding: 5px 8px;
+        font-size: 10px;
+    }
+}

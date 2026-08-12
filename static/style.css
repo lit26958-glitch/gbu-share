@@ -9454,3 +9454,12 @@ h4,
         transform: rotate(180deg);
     }
 }
+
+
+/* Keep the leaderboard inside the shared desktop content column. */
+@media (min-width: 901px) {
+    .forum-main > .hot-strip {
+        margin-left: auto;
+        margin-right: auto;
+    }
+}

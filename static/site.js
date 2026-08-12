@@ -810,7 +810,30 @@
         const textarea = assistant.querySelector("textarea");
         const messages = assistant.querySelector(".ai-messages");
         const quickButtons = assistant.querySelectorAll(".ai-quick-actions button");
+        const mobileQuery = window.matchMedia("(max-width: 900px)");
+        const visualViewport = window.visualViewport;
+        let mobileScrollY = 0;
         let sending = false;
+
+        function syncMobileAiViewport() {
+            if (!mobileQuery.matches) {
+                assistant.classList.remove("ai-keyboard-open");
+                document.body.classList.remove("ai-keyboard-active");
+                assistant.style.removeProperty("--ai-visual-height");
+                assistant.style.removeProperty("--ai-keyboard-offset");
+                return;
+            }
+
+            const viewportHeight = Math.round(visualViewport ? visualViewport.height : window.innerHeight);
+            const viewportTop = visualViewport ? visualViewport.offsetTop : 0;
+            const keyboardOffset = Math.max(0, Math.round(window.innerHeight - viewportHeight - viewportTop));
+            const inputFocused = document.activeElement === textarea;
+
+            assistant.style.setProperty("--ai-visual-height", viewportHeight + "px");
+            assistant.style.setProperty("--ai-keyboard-offset", keyboardOffset + "px");
+            assistant.classList.toggle("ai-keyboard-open", inputFocused);
+            document.body.classList.toggle("ai-keyboard-active", inputFocused);
+        }
         const aiHistory = [];  // 多轮对话：累积 {role, content}，请求时带上最近几轮
 
         function getPageContext() {
@@ -924,6 +947,27 @@
         close.addEventListener("click", function () {
             setPanel(false);
         });
+
+        textarea.addEventListener("focus", function () {
+            mobileScrollY = window.scrollY;
+            syncMobileAiViewport();
+            window.setTimeout(function () {
+                syncMobileAiViewport();
+                if (mobileQuery.matches) {
+                    window.scrollTo(0, mobileScrollY);
+                }
+            }, 80);
+        });
+
+        textarea.addEventListener("blur", function () {
+            window.setTimeout(syncMobileAiViewport, 80);
+        });
+
+        if (visualViewport) {
+            visualViewport.addEventListener("resize", syncMobileAiViewport);
+            visualViewport.addEventListener("scroll", syncMobileAiViewport);
+        }
+        window.addEventListener("resize", syncMobileAiViewport);
 
         quickButtons.forEach(function (button) {
             button.addEventListener("click", function () {

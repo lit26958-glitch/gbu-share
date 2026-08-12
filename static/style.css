@@ -9581,3 +9581,31 @@ h4,
         padding: 10px;
     }
 }
+
+
+/* When the mobile keyboard opens, keep the page fixed and shrink the AI window above it. */
+@media (max-width: 900px) {
+    body.ai-keyboard-active {
+        overflow: hidden;
+    }
+
+    body.ai-keyboard-active .mobile-core-nav {
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    .ai-assistant.ai-keyboard-open {
+        bottom: calc(12px + var(--ai-keyboard-offset, 0px));
+    }
+
+    .ai-assistant.ai-keyboard-open .ai-toggle {
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    .ai-assistant.ai-keyboard-open .ai-panel {
+        bottom: 0;
+        height: min(420px, calc(var(--ai-visual-height, 100dvh) - 24px));
+        max-height: min(420px, calc(var(--ai-visual-height, 100dvh) - 24px));
+    }
+}

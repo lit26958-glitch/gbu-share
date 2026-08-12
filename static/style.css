@@ -9282,3 +9282,104 @@ h4,
 :root[data-theme="dark"] .left-panel {
     background: var(--gbu-surface);
 }
+
+
+/* Desktop secondary controls share the compact mobile scale. */
+@media (min-width: 901px) {
+    .ai-assistant {
+        right: 24px;
+        bottom: 28px;
+    }
+
+    .ai-toggle {
+        width: 56px;
+        height: 56px;
+        padding: 0;
+        border: 0;
+        border-radius: 8px;
+        background: var(--gbu-accent);
+        box-shadow: none;
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: 750;
+    }
+
+    .ai-toggle:hover {
+        background: var(--brand-cyan-deep);
+        box-shadow: none;
+        transform: none;
+    }
+
+    .new-post-form .tag-checkbox {
+        min-height: 30px;
+        padding: 5px 8px;
+        border-radius: 7px;
+        font-size: 12px;
+        line-height: 1.2;
+    }
+
+    .new-post-form .tag-checkbox-group {
+        gap: 6px;
+    }
+
+    .new-post-form input[type="file"] {
+        max-width: 100%;
+        padding: 5px 7px;
+        border-radius: 7px;
+        font-size: 12px;
+    }
+
+    .new-post-form input[type="file"]::file-selector-button {
+        margin-right: 8px;
+        padding: 5px 8px;
+        border: 0;
+        border-radius: 6px;
+        background: var(--gbu-surface-muted);
+        color: var(--gbu-accent);
+        font: inherit;
+        font-weight: 700;
+    }
+
+    .new-post-form .ghost-btn,
+    .new-post-form .poll-remove-option,
+    .new-post-form .poll-delete-form .ghost-btn,
+    .new-post-form .poll-toggle {
+        min-height: 30px;
+        margin-top: 8px;
+        padding: 5px 8px;
+        border-radius: 7px;
+        font-size: 12px;
+        line-height: 1.2;
+    }
+
+    .new-post-form .poll-editor {
+        margin: 16px 0;
+        padding: 12px;
+        border-radius: 8px;
+    }
+
+    .detail-card .action-btn,
+    .detail-card .delete-btn,
+    .detail-card .pin-action-btn,
+    .detail-card .ghost-btn,
+    .detail-card .report-box summary,
+    .detail-card .attachment-download,
+    .comment-section .inline-file-picker,
+    .comment-section .reply-toggle,
+    .comment-section .comment-delete-btn,
+    .profile-card .action-btn,
+    .profile-card .follow-btn,
+    .profile-card .ghost-btn,
+    .profile-card .pin-action-btn,
+    .forum-card-delete .delete-btn {
+        min-height: 30px;
+        padding: 5px 8px;
+        border-radius: 7px;
+        font-size: 12px;
+        line-height: 1.2;
+    }
+
+    .forum-card-delete {
+        margin-top: 6px;
+    }
+}

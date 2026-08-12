@@ -3605,9 +3605,10 @@ body.lightbox-open {
     right: 0;
     bottom: 78px;
     display: grid;
-    grid-template-rows: auto auto minmax(220px, 380px) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
     width: min(420px, calc(100vw - 32px));
-    max-height: min(680px, calc(100vh - 132px));
+    height: min(680px, calc(100dvh - 132px));
+    max-height: min(680px, calc(100dvh - 132px));
     overflow: hidden;
     border: 1px solid rgba(0, 183, 194, 0.26);
     border-radius: 22px;
@@ -3681,6 +3682,7 @@ body.lightbox-open {
 
 .ai-messages {
     display: grid;
+    min-height: 0;
     align-content: start;
     gap: 10px;
     overflow-y: auto;
@@ -3733,19 +3735,20 @@ body.lightbox-open {
 .ai-form {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px;
-    padding: 14px;
+    gap: 8px;
+    padding: 10px;
     border-top: 1px solid rgba(0, 183, 194, 0.14);
     background: rgba(248, 255, 255, 0.78);
 }
 
 .ai-form textarea {
     resize: none;
-    min-height: 44px;
-    max-height: 120px;
+    min-height: 38px;
+    max-height: 96px;
     border: 1px solid rgba(0, 183, 194, 0.22);
-    border-radius: 16px;
-    padding: 10px 12px;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 13px;
     outline: none;
     background: rgba(255, 255, 255, 0.88);
 }
@@ -3757,9 +3760,12 @@ body.lightbox-open {
 
 .ai-form button {
     align-self: stretch;
-    min-width: 70px;
+    min-width: 58px;
+    min-height: 38px;
+    padding: 0 10px;
     border: 0;
-    border-radius: 16px;
+    border-radius: 8px;
+    font-size: 13px;
     color: #ffffff;
     background: linear-gradient(135deg, var(--brand-cyan-deep), var(--brand-cyan));
     font-weight: 900;
@@ -3836,12 +3842,13 @@ body.lightbox-open {
         right: -2px;
         bottom: 68px;
         width: calc(100vw - 28px);
-        max-height: calc(100vh - 104px);
-        grid-template-rows: auto auto minmax(180px, 1fr) auto;
+        height: calc(100dvh - 104px);
+        max-height: calc(100dvh - 104px);
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
     }
 
     .ai-form {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr) auto;
     }
 
     .admin-stat-grid,
@@ -9549,5 +9556,28 @@ h4,
         display: block;
         width: 20px;
         height: 20px;
+    }
+}
+
+
+/* On short viewports, reserve the composer and let messages take the remaining room. */
+@media (max-height: 620px) {
+    .ai-header {
+        padding: 10px 12px;
+    }
+
+    .ai-quick-actions {
+        gap: 6px;
+        padding: 8px 10px;
+    }
+
+    .ai-quick-actions button {
+        padding: 6px 8px;
+        font-size: 11px;
+    }
+
+    .ai-messages {
+        gap: 8px;
+        padding: 10px;
     }
 }

@@ -8951,3 +8951,334 @@ h4,
         font-size: 10px;
     }
 }
+
+
+/* Desktop GBU Share shell: the same quiet product language as mobile. */
+.desktop-sidebar-brand {
+    display: none;
+}
+
+@media (min-width: 901px) {
+    :root {
+        --page-gutter: clamp(32px, 4vw, 64px);
+        --content-max: 1240px;
+        --surface-radius: 10px;
+        --control-height: 38px;
+    }
+
+    .forum-layout {
+        background: var(--gbu-bg);
+    }
+
+    .left-panel {
+        width: 264px;
+        min-height: 100vh;
+        padding: 24px 16px 30px;
+        border-right: 1px solid var(--gbu-border);
+        background: var(--gbu-surface);
+    }
+
+    .desktop-sidebar-brand {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin: 2px 6px 22px;
+    }
+
+    .desktop-sidebar-brand span {
+        color: var(--gbu-text);
+        font-size: 21px;
+        font-weight: 780;
+        letter-spacing: -0.025em;
+    }
+
+    .desktop-sidebar-brand small {
+        color: var(--gbu-text-muted);
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .user-card {
+        margin-bottom: 14px;
+        padding: 16px 12px 14px;
+        border-radius: 10px;
+        text-align: left;
+    }
+
+    .big-avatar {
+        width: 50px !important;
+        height: 50px !important;
+        margin: 0 0 9px;
+        border: 1px solid var(--gbu-border);
+    }
+
+    .user-card h3 {
+        margin: 0 0 4px;
+        font-size: 15px;
+    }
+
+    .user-card p {
+        min-height: 0;
+        margin: 0 0 10px;
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    .user-card .small-btn,
+    .user-card .notification-btn {
+        min-height: 32px;
+        margin-top: 6px;
+        padding: 6px 9px;
+        border-radius: 7px;
+        font-size: 12px;
+    }
+
+    .publish-btn {
+        min-height: 38px;
+        margin: 12px 0 16px;
+        padding: 9px 12px;
+        border-radius: 8px;
+        font-size: 13px;
+    }
+
+    .sidebar-home-btn {
+        min-height: 34px;
+        margin-top: 0;
+        margin-bottom: 8px;
+        border-radius: 7px;
+        font-size: 12px;
+    }
+
+    .side-nav {
+        gap: 2px;
+    }
+
+    .side-nav-heading {
+        margin: 14px 8px 6px;
+        color: var(--gbu-text-muted);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+    }
+
+    .side-nav a,
+    .side-nav a.topic-nav-link {
+        min-height: 36px;
+        padding: 8px 10px;
+        border-radius: 7px;
+        font-size: 13px;
+    }
+
+    .topic-icon {
+        width: 20px;
+        font-size: 14px;
+    }
+
+    .forum-main {
+        padding-top: 34px;
+        padding-bottom: 52px;
+    }
+
+    .top-bar {
+        margin-bottom: 22px;
+    }
+
+    .search-form.advanced-search {
+        max-width: 760px;
+    }
+
+    .search-form input[type="text"] {
+        min-height: 42px;
+        padding: 10px 14px;
+        border-radius: 9px;
+        font-size: 14px;
+    }
+
+    .search-submit-group,
+    .search-submit-btn {
+        min-height: 42px;
+    }
+
+    .search-submit-btn {
+        padding: 0 20px;
+        border-radius: 9px 0 0 9px;
+        font-size: 14px;
+    }
+
+    .search-scope-toggle {
+        width: 42px;
+        border-radius: 0 9px 9px 0;
+    }
+
+    .notice-box.home-announcement-panel {
+        margin-bottom: 22px;
+        padding: 18px;
+        border-left-width: 3px;
+        border-radius: 10px;
+    }
+
+    .notice-title {
+        margin-bottom: 12px;
+        font-size: 16px;
+    }
+
+    .home-announcement-grid {
+        gap: 10px;
+    }
+
+    .home-announcement-card {
+        min-height: 88px;
+        padding: 13px;
+        border-radius: 8px;
+    }
+
+    .home-announcement-card strong {
+        font-size: 14px;
+    }
+
+    .home-announcement-card span,
+    .home-announcement-card small,
+    .notice-admin-link {
+        font-size: 12px;
+    }
+
+    .hot-strip {
+        gap: 10px;
+        margin: 16px 0 20px;
+    }
+
+    .hot-strip-section {
+        padding: 14px;
+        border-radius: 10px;
+    }
+
+    .hot-strip-head h3 {
+        font-size: 14px;
+    }
+
+    .hot-strip-row {
+        padding: 6px 7px;
+        border-radius: 6px;
+    }
+
+    .hot-strip-row-title {
+        font-size: 13px;
+    }
+
+    .toolbar {
+        margin: 20px 0 14px;
+    }
+
+    .current-topic-pill,
+    .sort-tabs {
+        min-height: 36px;
+        border-radius: 8px;
+    }
+
+    .current-topic-pill {
+        padding: 0 12px;
+        font-size: 13px;
+    }
+
+    .sort-tabs {
+        gap: 2px;
+        padding: 3px;
+    }
+
+    .sort-tab {
+        min-width: 58px;
+        padding: 7px 11px;
+        border-radius: 6px;
+        font-size: 13px;
+    }
+
+    .post-list--masonry {
+        column-gap: 14px;
+        margin-top: 14px;
+    }
+
+    .forum-card {
+        margin-bottom: 14px;
+        border-radius: 10px;
+    }
+
+    .forum-card-body {
+        padding: 13px 14px;
+    }
+
+    .forum-card-title {
+        font-size: 16px;
+    }
+
+    .forum-card--text .forum-card-title {
+        font-size: 17px;
+    }
+
+    .forum-card-excerpt {
+        font-size: 12px;
+        line-height: 1.55;
+    }
+
+    .forum-card-footer {
+        padding-top: 8px;
+    }
+
+    .detail-card,
+    .comment-section,
+    .profile-card,
+    .form-card,
+    .announcement-card,
+    .notification-section,
+    .admin-panel,
+    .tree-hole-card {
+        border-radius: 10px;
+    }
+
+    .detail-card,
+    .comment-section,
+    .profile-card,
+    .form-card,
+    .announcement-card,
+    .notification-section,
+    .admin-panel {
+        padding: 24px;
+    }
+
+    .detail-title {
+        font-size: 28px;
+    }
+
+    .detail-content {
+        font-size: 16px;
+        line-height: 1.8;
+    }
+
+    .profile-insight-panel,
+    .profile-insight-card,
+    .post-thumb,
+    .tree-hole-card,
+    .poll-box,
+    .attachment-box {
+        border-radius: 8px;
+    }
+
+    .notification-item,
+    .comment-item,
+    .reply-item {
+        border-radius: 8px;
+    }
+
+    .back-link,
+    .page-link,
+    .page-status,
+    .small-btn,
+    .ghost-btn,
+    .pin-action-btn,
+    .delete-btn {
+        border-radius: 7px;
+    }
+}
+
+:root[data-theme="dark"] .left-panel {
+    background: var(--gbu-surface);
+}

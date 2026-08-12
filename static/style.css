@@ -9474,3 +9474,27 @@ h4,
         max-width: none;
     }
 }
+
+
+/* Compact the profile background upload controls without changing their workflow. */
+@media (max-width: 900px) {
+    .profile-card .media-upload-form input[type="file"] {
+        margin-bottom: 8px;
+        font-size: 11px;
+    }
+
+    .profile-card .media-upload-form input[type="file"]::file-selector-button {
+        margin-right: 7px;
+        padding: 4px 8px;
+        border-radius: 6px;
+        font-size: 11px;
+    }
+
+    .profile-card .media-upload-form > button[type="submit"] {
+        min-height: 28px;
+        margin-top: 6px;
+        padding: 4px 9px;
+        border-radius: 6px;
+        font-size: 11px;
+    }
+}

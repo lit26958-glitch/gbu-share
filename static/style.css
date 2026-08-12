@@ -9670,22 +9670,27 @@ h4,
 @media (max-width: 900px) {
     .profile-topic-list .topic-chip {
         display: inline-flex;
-        min-height: 20px;
+        min-height: 18px;
         align-items: center;
+        padding: 2px 5px;
+        font-size: 8px;
     }
 
     .profile-topic-list .profile-topic-icon {
         display: inline-grid;
-        width: 11px;
-        height: 11px;
-        flex: 0 0 11px;
+        width: 10px;
+        height: 10px;
+        flex: 0 0 10px;
         place-items: center;
-        font-size: 10px;
+        font-size: 8px;
         line-height: 1;
+        transform: translateY(-1px);
     }
 
     .profile-topic-list .profile-topic-text {
         display: block;
+        font-size: 8px;
         line-height: 1;
+        transform: translateY(1px);
     }
 }

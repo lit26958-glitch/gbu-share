@@ -9620,3 +9620,14 @@ h4,
         max-height: min(420px, calc(var(--ai-visual-height, 100dvh) - 24px));
     }
 }
+
+
+/* Quick prompts stay horizontally swipeable without exposing a browser scrollbar. */
+.ai-quick-actions {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.ai-quick-actions::-webkit-scrollbar {
+    display: none;
+}

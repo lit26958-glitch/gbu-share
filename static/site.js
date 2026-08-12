@@ -827,12 +827,12 @@
             const viewportHeight = Math.round(visualViewport ? visualViewport.height : window.innerHeight);
             const viewportTop = visualViewport ? visualViewport.offsetTop : 0;
             const keyboardOffset = Math.max(0, Math.round(window.innerHeight - viewportHeight - viewportTop));
-            const inputFocused = document.activeElement === textarea;
+            const keyboardOpen = document.activeElement === textarea && keyboardOffset > 80;
 
             assistant.style.setProperty("--ai-visual-height", viewportHeight + "px");
             assistant.style.setProperty("--ai-keyboard-offset", keyboardOffset + "px");
-            assistant.classList.toggle("ai-keyboard-open", inputFocused);
-            document.body.classList.toggle("ai-keyboard-active", inputFocused);
+            assistant.classList.toggle("ai-keyboard-open", keyboardOpen);
+            document.body.classList.toggle("ai-keyboard-active", keyboardOpen);
         }
         const aiHistory = [];  // 多轮对话：累积 {role, content}，请求时带上最近几轮
 

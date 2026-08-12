@@ -9522,3 +9522,28 @@ h4,
         font-size: 11px;
     }
 }
+
+
+/* Restore the matching leaderboard icons on desktop. */
+@media (min-width: 901px) {
+    .hot-strip-head h3 {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .hot-strip-icon {
+        display: inline-grid;
+        width: 20px;
+        height: 20px;
+        flex: 0 0 20px;
+        place-items: center;
+        color: var(--gbu-accent);
+    }
+
+    .hot-strip-icon svg {
+        display: block;
+        width: 20px;
+        height: 20px;
+    }
+}

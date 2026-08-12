@@ -494,3 +494,142 @@ bot.py 默认只喂：
   代码末尾 append 后自然就排末位）
 - 全局限流桶是**进程内**的，多 worker 部署会失效。课程演示场景是单进程，
   但上线前要换 Redis / SQLite 计数
+
+
+## 19. 生产化改造（Phase 7，2026-08-12）
+
+### 19.1 架构变更总览
+
+项目从 SQLite 单文件数据库迁移到 **PostgreSQL 18.4 + Redis 7 + Docker Compose** 生产架构。核心变更：
+
+- **数据层**：SQLite → PostgreSQL 18.4 + SQLAlchemy 2 ORM + Alembic 迁移
+- **缓存/限流**：进程内字典 → Redis 7 共享存储
+- **WSGI**：Flask dev server → Gunicorn（4 worker, gthread, tini PID 1）
+- **反代/TLS**：无 → Caddy 2（自动 HTTPS, HTTP/3）
+- **部署**：手动 → Docker Compose 全栈编排
+- **备份**：无 → pg_dump + tar + restic，每 6 小时
+
+### 19.2 服务层架构（重要）
+
+**所有数据库访问必须通过服务层**（`campusshare/services/`），禁止在 blueprint / app_utils / CLI 中直接使用 `db.session` 或 `get_db_connection()`。
+
+服务层文件按领域拆分：
+- `post_service.py` — 帖子 CRUD + 分页 + 搜索
+- `comment_service.py` — 评论 CRUD + 私聊评论
+- `like_service.py` — 点赞
+- `user_service.py` — 用户 + 封禁/解禁
+- `report_service.py` — 举报
+- `moderation_service.py` — 软删除 + 恢复 + 清理
+- `audit_service.py` — 审计日志
+- `invite_service.py` — 邀请码（原子事务）
+- 其他：announcement / follow / notification / poll / search / topic_pin / tree_hole / admin
+
+`database.py` 保留为委托层，转发到对应服务函数，确保向后兼容。
+
+### 19.3 Alembic 迁移（唯一 schema 权威）
+
+- `create_app()` **不再自动建表**（已移除 `db.create_all()`）
+- 表结构变更必须通过 `flask db migrate` + `flask db upgrade`
+- 初始迁移：`4811a7bc1cbb_initial_schema_with_production_hardening.py`
+- SQLite PRAGMA（WAL / synchronous=NORMAL）仅在 SQLite 连接上执行
+- 生产必须设置非空 `SECRET_KEY`，否则 `create_app()` 抛 `RuntimeError`
+
+### 19.4 软删除与审核
+
+- 帖子/评论删除改为**软删除**（设置 `deleted_at` / `deleted_by`），不再硬删除
+- 删除评论时整棵子树一起软删除
+- 管理员可恢复帖子/评论（`restore_post` / `restore_comment`）
+- 30 天以上的已删除记录可由 CLI 清理：`flask purge-deleted --dry-run`
+- 举报结案使用事务：保存内容快照 + 软删除内容 + 写审计日志 + 更新举报状态
+
+### 19.5 用户封禁
+
+- 封禁设置 `users.status = 'banned'` + `banned_at` / `banned_reason` / `banned_by`
+- 封禁用户**无法登录**（登录路由检查状态）
+- 已登录的封禁用户**下次请求立即失效**（`before_request` 钩子检查）
+- 管理员和系统虚拟账号**不可封禁**
+- 所有封禁/解禁操作写审计日志
+
+### 19.6 审计日志
+
+审计日志记录以下操作：
+- 封禁/解封用户
+- 删除/恢复帖子
+- 删除/恢复评论
+- 举报结案/驳回
+
+审计日志存储在 `audit_logs` 表，包含操作者、目标类型/ID、操作类型、内容快照、时间戳。
+
+### 19.7 安全加固
+
+- **CSP**：nonce 型 `script-src`，每个请求生成随机 nonce，内联脚本必须携带 nonce 属性
+- **CSRF**：令牌在登录时轮换，支持 `X-CSRF-Token` 请求头（JSON API）
+- **Host 头校验**：`TRUSTED_HOSTS` 配置 + `init_trusted_host_check` 中间件
+  - 注意：Werkzeug 内置 `request.host` 也使用 `app.config['TRUSTED_HOSTS']`
+  - 测试/开发环境自动清空 `TRUSTED_HOSTS` 以禁用校验
+- **ProxyFix**：`x_for=1, x_proto=1`，信任 Caddy 最后一跳
+- **限流**：登录 10次/分钟 + 30次/10分钟，使用 Redis 共享存储
+- **安全头**：HSTS / X-Frame-Options / X-Content-Type-Options / Referrer-Policy / Permissions-Policy
+  - 由 Flask `security.py` 统一设置，Caddy **不重复设置**（避免冲突）
+
+### 19.8 上传目录拆分
+
+- `PUBLIC_UPLOAD_ROOT`（默认 `static/uploads`）：帖子图片、公告图片、头像、背景图
+  - 由 Flask static 直接服务，Caddy 对 `/static/` 设置长缓存
+- `PRIVATE_UPLOAD_ROOT`（默认 `private`）：评论图片、附件
+  - 不在 static 下，必须经过鉴权路由 `/media/` 访问
+- Docker Compose 使用命名卷分别持久化
+
+### 19.9 私密评论统一策略
+
+`campusshare/policies/comment_visibility.py` 提供统一的私密评论可见性判定：
+
+| 角色 | 能看到私密评论吗 |
+|---|---|
+| 评论作者本人 | ✅ |
+| 被 @ 的用户 | ✅ |
+| 站点 admin | ✅（渲染红色提示 banner） |
+| 楼主（未被 @） | ❌ |
+| 其他用户 / 未登录 | ❌ |
+
+所有访问路径（帖子详情、点赞、举报、搜索、AI 上下文、通知）均通过此策略过滤。
+
+### 19.10 Docker 部署
+
+- **Dockerfile**：多阶段构建（base → app / backup），非 root 用户（UID 10001），tini PID 1
+- **docker-compose.yml**：5 服务（postgres / redis / app / caddy / backup）
+  - PostgreSQL / Redis 仅内部网络，不暴露端口
+  - Caddy 暴露 80/443（含 HTTP/3 UDP）
+  - 所有服务配置 healthcheck + 日志大小限制
+- **docker-compose.override.yml**：开发覆盖（暴露 DB 端口、HTTP only、禁用 backup）
+- **entrypoint.sh**：等待 PostgreSQL → `flask db upgrade` → `exec gunicorn`
+- **backup.sh**：pg_dump -Fc + tar + restic + 校验 + 清理（保留最近 3 份本地 + restic 异机）
+- **restore.sh**：支持 `--dry-run`，pg_restore --clean --if-exists + tar 解包 + 覆盖前备份
+
+### 19.11 测试体系
+
+10 个测试文件，243 条测试，**逐个运行**（避免全局状态冲突）：
+
+| 文件 | 测试数 | 覆盖范围 |
+|---|---|---|
+| test_interactions.py | 75 | 核心交互链路 |
+| test_app_factory.py | 7 | 应用工厂 + 配置 |
+| test_migrations.py | 5 | Alembic 迁移 |
+| test_registration_transactions.py | 10 | 邀请码注册事务 |
+| test_private_comment_policy.py | 9 | 私密评论策略 |
+| test_private_comment_media.py | 7 | 私密评论媒体 |
+| test_upload_persistence.py | 11 | 上传持久化 |
+| test_moderation.py | 27 | 软删除/封禁/审计 |
+| test_security.py | 29 | CSRF/CSP/限流 |
+| test_deployment.py | 63 | Docker/备份/健康检查 |
+
+### 19.12 关键不变量（改前必看）
+
+- **禁止直接 `db.session`**：所有数据库访问通过服务层函数
+- **禁止 `db.create_all()`**：表结构由 Alembic 迁移管理
+- **禁止 Caddy 设置安全头**：由 Flask `security.py` 统一设置（含 CSP nonce）
+- **禁止硬删除帖子/评论**：使用软删除（`deleted_at`），30 天后才可清理
+- **封禁用户立即失效**：`before_request` 钩子检查，不需等待 session 过期
+- **测试环境禁用 Host 校验**：`TRUSTED_HOSTS = []` 在 TESTING/DEBUG 模式自动设置
+- **所有写操作使用事务**：防止竞态条件
+- **路由文件不可在中间件重构时修改**：中间件改动只影响 `campusshare/` 包

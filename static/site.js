@@ -878,11 +878,15 @@
 
         function setPanel(open) {
             assistant.classList.toggle("open", open);
+            document.body.classList.toggle("ai-panel-active", open && mobileQuery.matches);
 
             if (open) {
                 window.setTimeout(function () {
                     textarea.focus();
                 }, 120);
+            } else {
+                assistant.classList.remove("ai-keyboard-open");
+                document.body.classList.remove("ai-keyboard-active");
             }
         }
 
@@ -968,6 +972,15 @@
             visualViewport.addEventListener("scroll", syncMobileAiViewport);
         }
         window.addEventListener("resize", syncMobileAiViewport);
+
+        document.addEventListener("touchmove", function (event) {
+            if (!mobileQuery.matches || !assistant.classList.contains("open")) {
+                return;
+            }
+            if (!messages.contains(event.target)) {
+                event.preventDefault();
+            }
+        }, { passive: false });
 
         quickButtons.forEach(function (button) {
             button.addEventListener("click", function () {

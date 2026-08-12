@@ -9585,8 +9585,19 @@ h4,
 
 /* When the mobile keyboard opens, keep the page fixed and shrink the AI window above it. */
 @media (max-width: 900px) {
-    body.ai-keyboard-active {
+    html:has(body.ai-panel-active),
+    body.ai-panel-active {
         overflow: hidden;
+        overscroll-behavior: none;
+    }
+
+    .ai-panel {
+        overscroll-behavior: contain;
+    }
+
+    .ai-messages {
+        overscroll-behavior: contain;
+        touch-action: pan-y;
     }
 
     body.ai-keyboard-active .mobile-core-nav {

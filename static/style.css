@@ -7106,10 +7106,10 @@ select:focus-visible {
 :root {
     --brand-cyan: #0e8a80;
     --brand-cyan-deep: #0b6e66;
-    --cloud-white: #ffffff;
-    --tech-mint: #f4f5f7;
-    --tech-ice: #f7f8fa;
-    --tech-line: #e4e7eb;
+    --cloud-white: #fdfdfc;
+    --tech-mint: #eef0f2;
+    --tech-ice: #f4f5f6;
+    --tech-line: #dce1e5;
     --ink-main: #1d232a;
     --ink-muted: #66707a;
     --card-shadow: none;
@@ -7117,10 +7117,10 @@ select:focus-visible {
     --content-max: 1380px;
     --surface-radius: 12px;
     --control-height: 40px;
-    --gbu-bg: #fbfbfc;
-    --gbu-surface: #ffffff;
-    --gbu-surface-muted: #f4f5f7;
-    --gbu-border: #e4e7eb;
+    --gbu-bg: #f3f5f6;
+    --gbu-surface: #fdfdfc;
+    --gbu-surface-muted: #eef0f2;
+    --gbu-border: #dce1e5;
     --gbu-text: #1d232a;
     --gbu-text-muted: #66707a;
     --gbu-accent: #0e8a80;

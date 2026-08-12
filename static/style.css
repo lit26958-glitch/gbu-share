@@ -9631,3 +9631,24 @@ h4,
 .ai-quick-actions::-webkit-scrollbar {
     display: none;
 }
+
+
+/* Mobile quick prompts fit in one fixed row without horizontal overflow. */
+@media (max-width: 900px) {
+    .ai-quick-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        overflow: hidden;
+        padding: 8px;
+    }
+
+    .ai-quick-actions button {
+        flex: 1 1 0;
+        width: auto;
+        min-width: 0;
+        padding: 6px 4px;
+        font-size: 11px;
+        white-space: nowrap;
+    }
+}

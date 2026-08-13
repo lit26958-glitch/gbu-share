@@ -95,19 +95,22 @@ CMD ["gunicorn", \
 # ============================================================
 # 阶段 3：backup —— 备份镜像（pg_dump + restic）
 # ============================================================
-FROM base AS backup
+FROM postgres:18.4-bookworm AS backup
 
-# 安装备份所需工具：postgresql-client（pg_dump/pg_restore）、restic、tar
+# PostgreSQL 客户端与服务端保持同版本；额外安装 restic、tar、tini。
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install --no-install-recommends -y \
-        postgresql-client \
         restic \
         tar \
+        tini \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# 备份容器以 root 运行（需要访问挂载的 postgres_data 卷和 docker.sock）
+WORKDIR /app
+COPY --chmod=755 deploy/backup.sh deploy/restore.sh /app/deploy/
+
+# 备份容器以镜像默认用户运行，以读取只读上传卷并写本地备份卷。
 # 不启动应用，仅执行备份脚本
 ENTRYPOINT ["/usr/bin/tini", "--"]
 # 每 6 小时（21600s）执行一次备份，循环运行

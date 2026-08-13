@@ -44,7 +44,7 @@ services:
   # PostgreSQL 18.4 —— 仅内部网络，不暴露端口
   # ----------------------------------------------------------
   postgres:
-    image: postgres:18.4
+    image: postgres:18.4-bookworm
     restart: unless-stopped
     networks:
       campusnet:
@@ -54,7 +54,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-campusshare}
       TZ: ${TZ:-Asia/Shanghai}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-campusshare} -d ${POSTGRES_DB:-campusshare}"]
       interval: 10s
@@ -122,6 +122,7 @@ services:
       PUBLIC_UPLOAD_ROOT: ${PUBLIC_UPLOAD_ROOT:-/app/static/uploads}
       PRIVATE_UPLOAD_ROOT: ${PRIVATE_UPLOAD_ROOT:-/app/private}
       AI_ENABLED: ${AI_ENABLED:-0}
+      REGISTRATION_MODE: ${REGISTRATION_MODE:-invite_only}
       DEEPSEEK_API_BASE: ${DEEPSEEK_API_BASE:-}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-dsflash}
@@ -194,13 +195,15 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-campusshare}
       BACKUP_REPOSITORY: ${BACKUP_REPOSITORY:-}
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION: ${AWS_REGION:-ap-hongkong}
+      AWS_DEFAULT_REGION: ${AWS_REGION:-ap-hongkong}
       BACKUP_RETENTION_HOURLY: ${BACKUP_RETENTION_HOURLY:-28}
       BACKUP_RETENTION_DAILY: ${BACKUP_RETENTION_DAILY:-14}
       BACKUP_RETENTION_WEEKLY: ${BACKUP_RETENTION_WEEKLY:-8}
       TZ: ${TZ:-Asia/Shanghai}
     volumes:
-      # 只读挂载 PostgreSQL 数据目录（用于文件级一致性快照参考）
-      - postgres_data:/var/lib/postgresql/data:ro
       # 公开上传卷（用于 tar 打包）
       - public_uploads:/app/static/uploads:ro
       # 私密上传卷（用于 tar 打包）
@@ -217,3 +220,34 @@ services:
       options:
         max-size: "10m"
         max-file: "10"
+
+  # 一次性恢复工具。日常 backup 保持只读；只有显式启用 restore profile 时
+  # 才以读写方式挂载上传卷。真实恢复前先停止 app 服务。
+  restore:
+    profiles: ["restore"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: backup
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      campusnet:
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      POSTGRES_USER: ${POSTGRES_USER:-campusshare}
+      POSTGRES_DB: ${POSTGRES_DB:-campusshare}
+      POSTGRES_HOST: postgres
+      BACKUP_REPOSITORY: ${BACKUP_REPOSITORY:?BACKUP_REPOSITORY is required}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:?RESTIC_PASSWORD is required}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION: ${AWS_REGION:-ap-hongkong}
+      AWS_DEFAULT_REGION: ${AWS_REGION:-ap-hongkong}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - public_uploads:/app/static/uploads:rw
+      - private_uploads:/app/private:rw
+    entrypoint: ["/usr/bin/tini", "--", "/app/deploy/restore.sh"]
+    command: ["latest", "--dry-run"]

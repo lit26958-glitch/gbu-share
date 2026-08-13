@@ -52,10 +52,10 @@ wait_for_postgres() {
     while [ "$waited" -lt "$max_wait" ]; do
         # 用 Python 尝试连接（容器内已装 psycopg）
         if python -c "
-import sys
+import os, sys
 try:
     import psycopg
-    conn = psycopg.connect('${DATABASE_URL}', connect_timeout=3)
+    conn = psycopg.connect(os.environ['DATABASE_URL'], connect_timeout=3)
     conn.close()
 except Exception as e:
     print(str(e), file=sys.stderr)

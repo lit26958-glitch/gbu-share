@@ -9,7 +9,7 @@
 #   4. 按 28 小时 / 14 日 / 8 周策略保留
 #   5. 检查返回码，失败输出告警
 #
-# 运行环境：backup 容器内，已挂载 postgres_data（ro）和 uploads（ro）。
+# 运行环境：backup 容器内，上传卷只读挂载；数据库仅通过 pg_dump 访问。
 # 依赖：pg_dump（来自 postgresql-client）、tar、restic
 # 兼容：/bin/sh 语法
 # ============================================================
@@ -43,9 +43,11 @@ WORK_DIR="/backups"
 PUBLIC_UPLOADS_DIR="/app/static/uploads"
 PRIVATE_UPLOADS_DIR="/app/private"
 TS="$(date -u '+%Y%m%dT%H%M%SZ')"
-PG_DUMP_FILE="${WORK_DIR}/pg-${TS}.dump"
-PUBLIC_UPLOADS_TAR="${WORK_DIR}/public-uploads-${TS}.tar.gz"
-PRIVATE_UPLOADS_TAR="${WORK_DIR}/private-uploads-${TS}.tar.gz"
+BATCH_DIR="${WORK_DIR}/batch-${TS}"
+PG_DUMP_FILE="${BATCH_DIR}/pg-${TS}.dump"
+PUBLIC_UPLOADS_TAR="${BATCH_DIR}/public-uploads-${TS}.tar.gz"
+PRIVATE_UPLOADS_TAR="${BATCH_DIR}/private-uploads-${TS}.tar.gz"
+MANIFEST_FILE="${BATCH_DIR}/manifest.env"
 
 # 收集错误
 ERRORS=""
@@ -54,7 +56,7 @@ ERRORS=""
 prepare() {
     log "准备备份工作目录：${WORK_DIR}"
     # 仅创建目录，不删除已有内容（cleanup 负责清理旧文件）
-    mkdir -p "$WORK_DIR"
+    mkdir -p "$BATCH_DIR"
 }
 
 # ---- 1. PostgreSQL 逻辑备份 ----
@@ -91,7 +93,8 @@ backup_uploads() {
     log "开始公开上传卷备份 (tar) ..."
 
     if [ ! -d "$PUBLIC_UPLOADS_DIR" ]; then
-        warn "公开上传目录不存在：${PUBLIC_UPLOADS_DIR}，跳过。"
+        ERRORS="${ERRORS} public_uploads目录缺失;"
+        warn "公开上传目录不存在：${PUBLIC_UPLOADS_DIR}。"
     else
         if ! tar -czf "$PUBLIC_UPLOADS_TAR" \
             -C "$(dirname "$PUBLIC_UPLOADS_DIR")" \
@@ -108,8 +111,9 @@ backup_uploads() {
     log "开始私密上传卷备份 (tar) ..."
 
     if [ ! -d "$PRIVATE_UPLOADS_DIR" ]; then
-        warn "私密上传目录不存在：${PRIVATE_UPLOADS_DIR}，跳过。"
-        return 0
+        ERRORS="${ERRORS} private_uploads目录缺失;"
+        warn "私密上传目录不存在：${PRIVATE_UPLOADS_DIR}。"
+        return 1
     fi
 
     if ! tar -czf "$PRIVATE_UPLOADS_TAR" \
@@ -150,8 +154,7 @@ backup_to_restic() {
     log "上传备份快照到 restic ..."
     if ! restic backup \
         --tag campusshare \
-        --tag "pg-${TS}" \
-        "$WORK_DIR"; then
+        "$BATCH_DIR"; then
         ERRORS="${ERRORS} restic-backup失败;"
         warn "restic backup 失败（返回码 $?）"
         return 1
@@ -164,7 +167,7 @@ backup_to_restic() {
         --keep-daily "$BACKUP_RETENTION_DAILY" \
         --keep-weekly "$BACKUP_RETENTION_WEEKLY" \
         --prune \
-        --group-by paths,tags || warn "restic forget 失败（非致命，保留策略未应用）。"
+        --group-by tags || warn "restic forget 失败（非致命，保留策略未应用）。"
 
     log "restic 上传与清理完成。"
 }
@@ -200,6 +203,13 @@ verify_archives() {
         return 1
     fi
 
+    cat > "$MANIFEST_FILE" <<EOF
+batch_id=${TS}
+postgres=pg-${TS}.dump
+public_uploads=public-uploads-${TS}.tar.gz
+private_uploads=private-uploads-${TS}.tar.gz
+EOF
+
     log "归档清单校验通过。"
     log "  - PostgreSQL:      $(basename "$PG_DUMP_FILE")"
     if [ -f "$PUBLIC_UPLOADS_TAR" ]; then
@@ -215,17 +225,9 @@ cleanup() {
     log "清理本地临时备份文件 ..."
     # 保留最近 3 份本地副本以防 restic 故障时仍有本地恢复能力
     local keep=3
-    # 清理 pg dump
-    ls -1t "${WORK_DIR}"/pg-*.dump 2>/dev/null | tail -n +$((keep + 1)) | while read -r f; do
-        rm -f "$f" && log "已清理旧备份：$f"
-    done
-    # 清理 public uploads tar
-    ls -1t "${WORK_DIR}"/public-uploads-*.tar.gz 2>/dev/null | tail -n +$((keep + 1)) | while read -r f; do
-        rm -f "$f" && log "已清理旧备份：$f"
-    done
-    # 清理 private uploads tar
-    ls -1t "${WORK_DIR}"/private-uploads-*.tar.gz 2>/dev/null | tail -n +$((keep + 1)) | while read -r f; do
-        rm -f "$f" && log "已清理旧备份：$f"
+    # 批次目录整体保留/删除，确保数据库和两个上传归档永不跨批次混用。
+    ls -1dt "${WORK_DIR}"/batch-* 2>/dev/null | tail -n +$((keep + 1)) | while read -r f; do
+        rm -rf "$f" && log "已清理旧备份批次：$f"
     done
 }
 
@@ -246,8 +248,11 @@ main() {
     # 各步骤独立执行，不因单步失败中断后续
     backup_postgres   || true
     backup_uploads    || true
-    backup_to_restic  || true
     verify_archives   || true
+    # 只有完整清单通过后才允许异机上传。
+    if [ -z "$ERRORS" ]; then
+        backup_to_restic || true
+    fi
     cleanup           || true
 
     # ---- 汇总结果 ----

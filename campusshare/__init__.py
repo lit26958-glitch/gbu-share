@@ -20,7 +20,7 @@ from pathlib import Path
 from flask import Flask, flash, jsonify, redirect, request, session, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from .config import get_config, BASE_DIR
+from .config import get_config, BASE_DIR, normalize_sqlalchemy_database_url
 from .extensions import db, migrate, limiter
 
 # 延迟导入：以下模块在 create_app 内部导入，避免 import 时副作用
@@ -118,7 +118,9 @@ def create_app(config_name=None):
     # （config 类属性在 import 时求值，后续修改 env 不会自动更新）
     db_url = os.environ.get("DATABASE_URL")
     if db_url:
-        app.config["SQLALCHEMY_DATABASE_URI"] = db_url
+        app.config["SQLALCHEMY_DATABASE_URI"] = normalize_sqlalchemy_database_url(
+            db_url
+        )
     else:
         _db_path = getattr(_db_module, "DATABASE_PATH", BASE_DIR / "campus_notes.db")
         app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{_db_path}"

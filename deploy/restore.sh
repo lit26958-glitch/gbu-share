@@ -10,8 +10,9 @@
 #   5. 全部验证通过后才报告成功；任何步骤失败立即非零退出
 #
 # 用法：
-#   docker compose exec backup /app/deploy/restore.sh [SNAPSHOT_ID] [--dry-run]
-#   docker compose exec backup /app/deploy/restore.sh latest --dry-run
+#   docker compose -f deploy/docker-compose.yml --profile restore run --rm restore latest --dry-run
+#   docker compose -f deploy/docker-compose.yml stop app
+#   docker compose -f deploy/docker-compose.yml --profile restore run --rm restore latest
 #
 # 依赖：pg_restore、tar、restic、psql
 # 兼容：/bin/sh 语法
@@ -109,10 +110,46 @@ restore_from_restic() {
     find "$RESTORE_DIR" -maxdepth 3 -type f 2>/dev/null | sed 's/^/  /' >&2
 }
 
+# ---- 选择唯一、完整的备份批次 ----
+select_backup_batch() {
+    if [ "$DRY_RUN" = "1" ]; then
+        return 0
+    fi
+
+    local manifest_count
+    manifest_count=$(find "$RESTORE_DIR" -name manifest.env -type f 2>/dev/null | grep -c '^' || true)
+    if [ "$manifest_count" != "1" ]; then
+        die "恢复快照必须且只能包含一个备份批次 manifest.env，实际 ${manifest_count} 个。"
+    fi
+
+    MANIFEST_FILE=$(find "$RESTORE_DIR" -name manifest.env -type f 2>/dev/null)
+    BATCH_DIR=$(dirname "$MANIFEST_FILE")
+    BATCH_ID=$(sed -n 's/^batch_id=//p' "$MANIFEST_FILE")
+    PG_NAME=$(sed -n 's/^postgres=//p' "$MANIFEST_FILE")
+    PUBLIC_NAME=$(sed -n 's/^public_uploads=//p' "$MANIFEST_FILE")
+    PRIVATE_NAME=$(sed -n 's/^private_uploads=//p' "$MANIFEST_FILE")
+
+    case "$BATCH_ID" in
+        *[!0-9TZ]*|'') die "备份批次 ID 非法。" ;;
+    esac
+    [ "$PG_NAME" = "pg-${BATCH_ID}.dump" ] || die "manifest 中数据库归档名不匹配。"
+    [ "$PUBLIC_NAME" = "public-uploads-${BATCH_ID}.tar.gz" ] || die "manifest 中公开上传归档名不匹配。"
+    [ "$PRIVATE_NAME" = "private-uploads-${BATCH_ID}.tar.gz" ] || die "manifest 中私密上传归档名不匹配。"
+
+    PG_FILE="${BATCH_DIR}/${PG_NAME}"
+    PUBLIC_UPLOAD_FILE="${BATCH_DIR}/${PUBLIC_NAME}"
+    PRIVATE_UPLOAD_FILE="${BATCH_DIR}/${PRIVATE_NAME}"
+    [ -f "$PG_FILE" ] || die "manifest 指定的 PostgreSQL 归档缺失。"
+    [ -f "$PUBLIC_UPLOAD_FILE" ] || die "manifest 指定的公开上传归档缺失。"
+    [ -f "$PRIVATE_UPLOAD_FILE" ] || die "manifest 指定的私密上传归档缺失。"
+    log "已选择完整备份批次：${BATCH_ID}"
+}
+
 # ---- 查找 pg dump 文件 ----
 find_pg_dump() {
-    # 在恢复目录中查找 pg-*.dump 文件
-    PG_FILE=$(find "$RESTORE_DIR" -name 'pg-*.dump' -type f 2>/dev/null | head -n 1)
+    if [ "$DRY_RUN" = "1" ]; then
+        PG_FILE=$(find "$RESTORE_DIR" -name 'pg-*.dump' -type f 2>/dev/null | head -n 1)
+    fi
     if [ -z "$PG_FILE" ]; then
         warn "未在恢复目录中找到 pg-*.dump 文件。"
         return 1
@@ -333,8 +370,11 @@ restore_and_verify_postgres() {
 
 # ---- 查找上传卷 tar 文件 ----
 find_uploads_tar() {
+    if [ "$DRY_RUN" = "1" ]; then
+        PUBLIC_UPLOAD_FILE=$(find "$RESTORE_DIR" -name 'public-uploads-*.tar.gz' -type f 2>/dev/null | head -n 1)
+        PRIVATE_UPLOAD_FILE=$(find "$RESTORE_DIR" -name 'private-uploads-*.tar.gz' -type f 2>/dev/null | head -n 1)
+    fi
     # 查找公开上传卷
-    PUBLIC_UPLOAD_FILE=$(find "$RESTORE_DIR" -name 'public-uploads-*.tar.gz' -type f 2>/dev/null | head -n 1)
     if [ -z "$PUBLIC_UPLOAD_FILE" ]; then
         warn "未在恢复目录中找到 public-uploads-*.tar.gz 文件。"
     else
@@ -342,7 +382,6 @@ find_uploads_tar() {
     fi
 
     # 查找私密上传卷
-    PRIVATE_UPLOAD_FILE=$(find "$RESTORE_DIR" -name 'private-uploads-*.tar.gz' -type f 2>/dev/null | head -n 1)
     if [ -z "$PRIVATE_UPLOAD_FILE" ]; then
         warn "未在恢复目录中找到 private-uploads-*.tar.gz 文件。"
     else
@@ -353,6 +392,20 @@ find_uploads_tar() {
     if [ -z "$PUBLIC_UPLOAD_FILE" ] && [ -z "$PRIVATE_UPLOAD_FILE" ]; then
         return 1
     fi
+}
+
+# ---- 覆盖任何在线数据前，先校验三份归档均可读 ----
+validate_backup_archives() {
+    if [ "$DRY_RUN" = "1" ]; then
+        return 0
+    fi
+    [ "$(head -c 5 "$PG_FILE" 2>/dev/null || echo '')" = "PGDMP" ] || \
+        die "PostgreSQL 备份文件格式异常，恢复中止。"
+    tar -tzf "$PUBLIC_UPLOAD_FILE" >/dev/null 2>&1 || \
+        die "公开上传卷归档损坏，恢复中止。"
+    tar -tzf "$PRIVATE_UPLOAD_FILE" >/dev/null 2>&1 || \
+        die "私密上传卷归档损坏，恢复中止。"
+    log "数据库与上传卷归档预校验通过。"
 }
 
 # ---- 恢复单个上传卷的辅助函数 ----
@@ -465,6 +518,8 @@ main() {
     check_restic
     list_snapshots
     restore_from_restic
+    select_backup_batch
+    validate_backup_archives
     restore_and_verify_postgres
     restore_uploads
 

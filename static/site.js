@@ -758,6 +758,9 @@
     }
 
     function ensureAiAssistant() {
+        if (document.body.dataset.aiEnabled !== "1") {
+            return;
+        }
         if (document.querySelector(".ai-assistant")) {
             return;
         }

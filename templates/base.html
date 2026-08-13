@@ -9,7 +9,8 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     {% block head_extra %}{% endblock %}
 </head>
-<body class="{% block body_class %}{% endblock %}">
+<body class="{% block body_class %}{% endblock %}"
+      data-ai-enabled="{{ '1' if config.AI_ENABLED else '0' }}">
 {% block page %}{% endblock %}
 <script src="{{ url_for('static', filename='site.js') }}"></script>
 {% block page_scripts %}{% endblock %}

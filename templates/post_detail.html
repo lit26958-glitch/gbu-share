@@ -10,7 +10,7 @@
             {% if messages %}
                 {% for message in messages %}
                     <div class="flash-message">
-                        {{ message | safe }}
+                        {{ message }}
                     </div>
                 {% endfor %}
             {% endif %}
@@ -32,6 +32,7 @@
                 {{ post.title }}
             </h1>
 
+            {% if config.AI_ENABLED %}
             <div class="detail-smart-strip">
                 <button type="button"
                         class="ai-inline-trigger ai-summary-btn"
@@ -44,6 +45,7 @@
                     AI 推荐追问
                 </button>
             </div>
+            {% endif %}
 
             <!-- 作者信息 -->
             <div class="detail-author">

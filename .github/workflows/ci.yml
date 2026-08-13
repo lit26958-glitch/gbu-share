@@ -2,30 +2,48 @@ name: CI
 
 on:
   push:
-    branches: [main, master, develop]
+    branches: [main, master, develop, "codex/**"]
   pull_request:
     branches: [main, master, develop]
 
 jobs:
-  test:
+  sqlite-regression:
     runs-on: ubuntu-latest
+    env:
+      AI_ENABLED: "0"
+      SECRET_KEY: "ci-secret-key-not-for-production"
+      RATELIMIT_ENABLED: "0"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+      - name: Run SQLite and behavior regression suite
+        run: pytest -q
 
+  postgres-release:
+    runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18.4-bookworm
         env:
           POSTGRES_PASSWORD: testpass
           POSTGRES_DB: campus_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres"
+          --health-cmd "pg_isready -U postgres -d campus_test"
           --health-interval 10s
           --health-timeout 5s
-          --health-retries 5
-
+          --health-retries 10
       redis:
-        image: redis:7
+        image: redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -33,31 +51,30 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-
     env:
+      APP_ENV: testing
       AI_ENABLED: "0"
+      REGISTRATION_MODE: invite_only
       SECRET_KEY: "ci-secret-key-not-for-production"
-      DATABASE_URL: "postgresql+psycopg://postgres:testpass@localhost:5432/campus_test"
+      DATABASE_URL: "postgresql://postgres:testpass@localhost:5432/campus_test"
       REDIS_URL: "redis://localhost:6379/0"
       RATELIMIT_ENABLED: "0"
-      FLASK_APP: "app.py"
-
+      RUN_POSTGRES_RELEASE_TESTS: "1"
+      PYTHONUTF8: "1"
+      FLASK_APP: app.py
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pytest
-
-      - name: Run Alembic migrations on PostgreSQL
-        run: flask db upgrade
-
-      - name: Run tests
-        run: pytest -q
+      - name: Verify migrations are repeatable
+        run: |
+          flask db upgrade
+          flask db upgrade
+      - name: Run real PostgreSQL release gate
+        run: pytest tests/test_postgres_release.py -q

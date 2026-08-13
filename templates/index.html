@@ -5,48 +5,46 @@
 {% block forum_content %}
 <!-- 搜索栏：keyword + search_scope 共同决定搜索范围 -->
         <div class="top-bar">
-
-            <form method="GET"
-                  action="/"
-                  class="search-form advanced-search">
-
+            <form method="GET" action="/" class="search-form advanced-search">
                 <div class="search-field-wrap">
                     <input type="text"
                            name="keyword"
                            placeholder="搜索帖子、内容或发帖人..."
                            value="{{ keyword }}"
                            autocomplete="off">
+                </div>
 
-                    <div class="search-scope-popover">
+                {% if current_tag != '全部帖子' %}
+                    <input type="hidden" name="tag" value="{{ current_tag }}">
+                {% endif %}
+
+                <div class="search-submit-group">
+                    <button type="submit" class="search-submit-btn">搜索</button>
+                    <button type="button"
+                            class="search-scope-toggle"
+                            aria-expanded="false"
+                            aria-haspopup="true"
+                            aria-label="切换搜索范围">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <div class="search-scope-popover" hidden>
                         {% for scope, label in search_scopes.items() %}
                             <label>
                                 <input type="radio"
                                        name="search_scope"
                                        value="{{ scope }}"
                                        {% if search_scope == scope %}checked{% endif %}>
-                                {{ label }}
+                                <span>{{ label }}</span>
                             </label>
                         {% endfor %}
                     </div>
                 </div>
-
-                {% if current_tag != '全部帖子' %}
-                    <input type="hidden"
-                           name="tag"
-                           value="{{ current_tag }}">
-                {% endif %}
-
-                <button type="submit">
-                    {{ search_scope_label }}
-                </button>
-
             </form>
-
         </div>
 
 
         <!-- 公告栏：使用中端传入的 announcements，不再写死公告内容 -->
-        {% if search_summary %}
+        {% if search_summary and (search_summary.keyword or current_tag != "匿名树洞") %}
             <div class="search-result-summary">
                 {% if search_summary.keyword %}
                     正在以“{{ search_summary.scope_label }}”查找
@@ -140,7 +138,15 @@
 
                         <div class="hot-strip-head">
                             <h3>
-                                <span class="hot-strip-icon">{{ section.icon }}</span>
+                                <span class="hot-strip-icon" aria-hidden="true">
+                                {%- if section.key == 'today' -%}
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+                                {%- elif section.key == 'weekly_likes' -%}
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>
+                                {%- else -%}
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg>
+                                {%- endif -%}
+                                </span>
                                 {{ section.label }}
                             </h3>
                             {% if section.cards | length > 3 %}
@@ -181,6 +187,29 @@
 
         <!-- 当前分类 -->
         <div class="toolbar">
+            <div class="mobile-topic-picker">
+                <a class="mobile-topic-current" href="/">
+                    {% if current_topic_meta %}
+                        {{ current_topic_meta.label }}
+                    {% else %}
+                        {{ current_tag }}
+                    {% endif %}
+                </a>
+                <button type="button"
+                        class="mobile-topic-toggle"
+                        aria-expanded="false"
+                        aria-haspopup="true"
+                        aria-label="切换帖子分类">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="mobile-topic-menu" hidden>
+                    <a href="/"{% if current_tag == '全部帖子' %} class="is-active"{% endif %}>全部帖子</a>
+                    {% for item in sidebar_nav_items %}
+                        <a href="{{ url_for('core.tag', tag_name=item.label) }}"{% if current_tag == item.label %} class="is-active"{% endif %}>{{ item.label }}</a>
+                    {% endfor %}
+                </div>
+            </div>
+
             <span class="current-topic-pill">
                 {% if current_topic_meta %}
                     {{ current_topic_meta.icon }} {{ current_topic_meta.label }}

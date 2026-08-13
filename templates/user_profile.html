@@ -149,7 +149,8 @@
                                 {% for topic in user.top_topics %}
                                     <a href="{{ url_for('core.tag', tag_name=topic.label) }}"
                                        class="topic-chip topic-{{ topic.key }}">
-                                        {{ topic.icon }} {{ topic.label }} · {{ topic.count }}
+                                        <span class="profile-topic-icon" aria-hidden="true">{{ topic.icon }}</span>
+                                        <span class="profile-topic-text">{{ topic.label }} &middot; {{ topic.count }}</span>
                                     </a>
                                 {% endfor %}
                             </div>
@@ -297,86 +298,49 @@
         </div>
 
 
-        <!-- 用户帖子列表 -->
-        <h2>TA 发布的帖子</h2>
+        <!-- User post list -->
+        <h2 class="profile-post-heading">TA 发布的帖子</h2>
 
-        {% if posts %}
-
-            {% for post in posts %}
-
-                <div class="forum-post"
-                     onclick="location.href='/post/{{ post.id }}?source=profile'">
-
-                    {% if post.images %}
-                        <img src="{{ url_for('static', filename=post.images[0]) }}"
-                             class="post-thumb"
-                             alt="帖子图片缩略图">
-                    {% endif %}
-
-                    <div class="post-center">
-
-                        <div class="forum-title">
-                            {% if post.profile_pinned %}
-                                <span class="pin-badge">个人置顶</span>
-                            {% endif %}
-                            {% if post.is_anonymous %}
-                                <span class="pin-badge" style="background: rgba(125, 107, 255, 0.16); color: #5a4ad6; border-color: rgba(125, 107, 255, 0.36);">
-                                    🌳 匿名 · 仅自己可见
-                                </span>
-                            {% endif %}
-                            {{ post.title }}
-                        </div>
-
-                        <div class="forum-meta">
-                            {% for badge in post.tag_badges %}
-                                <span class="topic-chip topic-{{ badge.key }}">{{ badge.icon }} {{ badge.label }}</span>
-                            {% endfor %}
-                            {% if post.images %}
-                                <span class="post-feature-badge">图片 {{ post.images | length }}</span>
-                            {% endif %}
-                            {% if post.has_attachment %}
-                                <span class="post-feature-badge">文件</span>
-                            {% endif %}
-                            {% if post.has_poll %}
-                                <span class="post-feature-badge">投票</span>
-                            {% endif %}
-                            ｜ {{ post.created_at }}
-                        </div>
-
-                    </div>
-
-                    <div class="post-right">
-                        <span>👀 {{ post.view_count }}</span>
-                        <span>💬 {{ post.comment_count }}</span>
-                        <span>👍 {{ post.like_count }}</span>
-                        {% if session.get('user_id') == user.id %}
-                            <form method="POST"
-                                  action="/post/{{ post.id }}/profile-pin"
-                                  class="inline-action-form"
-                                  onclick="event.stopPropagation();">
-                                {{ csrf_field() }}
-                                <input type="hidden"
-                                       name="pinned"
-                                       value="{% if post.profile_pinned %}0{% else %}1{% endif %}">
-                                <button type="submit"
-                                        class="pin-action-btn">
-                                    {% if post.profile_pinned %}取消置顶{% else %}主页置顶{% endif %}
-                                </button>
-                            </form>
+        <section class="post-list post-list--masonry profile-post-list">
+            {% if posts %}
+                {% for post in posts %}
+                    <article class="forum-card{% if not post.images %} forum-card--text{% endif %}{% if post.is_anonymous %} forum-card--anon{% endif %}"
+                             onclick="location.href='/post/{{ post.id }}?source=profile'">
+                        {% if post.is_anonymous %}
+                            <span class="forum-card-anon-badge">&#127795; 匿名·仅自己可见</span>
                         {% endif %}
-                    </div>
-
-                </div>
-
-            {% endfor %}
-
-        {% else %}
-
-            <div class="empty-box">
-                TA 还没有发布过帖子。
-            </div>
-
-        {% endif %}
+                        {% if post.images %}
+                            <div class="forum-card-cover">
+                                <img src="{{ url_for('static', filename=post.images[0]) }}" alt="帖子图片" loading="lazy">
+                                {% if post.images | length > 1 %}<span class="forum-card-image-count">&#128444; {{ post.images | length }}</span>{% endif %}
+                            </div>
+                        {% endif %}
+                        <div class="forum-card-body">
+                            <h3 class="forum-card-title">{% if post.profile_pinned %}<span class="pin-badge">个人置顶</span>{% endif %}{{ post.title }}</h3>
+                            {% if post.excerpt %}<p class="forum-card-excerpt">{{ post.excerpt }}</p>{% endif %}
+                            <div class="forum-card-badges">
+                                {% for badge in post.tag_badges %}<span class="topic-chip topic-{{ badge.key }}">{{ badge.icon }} {{ badge.label }}</span>{% endfor %}
+                                {% if post.has_attachment %}<span class="post-feature-badge">&#128206; 文件</span>{% endif %}
+                                {% if post.has_poll %}<span class="post-feature-badge">&#128202; 投票</span>{% endif %}
+                            </div>
+                            <div class="forum-card-footer">
+                                <span class="forum-card-author"><img src="{{ avatar_url(user.avatar, user.username, user.id) }}" class="forum-card-avatar" alt=""><span class="forum-card-username">{{ user.username }}</span></span>
+                                <div class="forum-card-metrics"><span title="浏览">&#128064; {{ post.view_count }}</span><span title="评论">&#128172; {{ post.comment_count }}</span><span title="点赞">&#128077; {{ post.like_count }}</span></div>
+                            </div>
+                            {% if session.get('user_id') == user.id %}
+                                <form method="POST" action="/post/{{ post.id }}/profile-pin" class="forum-card-delete" onclick="event.stopPropagation();">
+                                    {{ csrf_field() }}
+                                    <input type="hidden" name="pinned" value="{% if post.profile_pinned %}0{% else %}1{% endif %}">
+                                    <button type="submit" class="pin-action-btn">{% if post.profile_pinned %}取消置顶{% else %}主页置顶{% endif %}</button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </article>
+                {% endfor %}
+            {% else %}
+                <div class="empty-box">TA 还没有发布过帖子。</div>
+            {% endif %}
+        </section>
 {% endblock %}
 
 {% block page_scripts %}

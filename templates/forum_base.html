@@ -1,8 +1,23 @@
 {% extends "base.html" %}
 
 {% block page %}
+<header class="mobile-appbar">
+    <div class="mobile-appbar-brand">
+        <span class="mobile-appbar-title">GBU Share</span>
+        <span class="mobile-appbar-sub">大湾区大学</span>
+    </div>
+    <button type="button" class="mobile-theme-toggle" aria-label="Switch color theme"
+            onclick="var control=document.querySelector('.theme-toggle-btn'); if (control) { control.click(); }">
+        <span aria-hidden="true">◐</span>
+    </button>
+</header>
+
 <div class="forum-layout">
     <aside class="left-panel">
+        <div class="desktop-sidebar-brand" aria-label="GBU Share">
+            <span>GBU Share</span>
+            <small>&#22823;&#28286;&#21306;&#22823;&#23398;</small>
+        </div>
         {% include "partials/user_card.html" %}
 
         {% if request.path != '/' %}
@@ -25,19 +40,24 @@
 
 <nav class="mobile-core-nav" aria-label="移动端核心导航">
     <a href="/" class="mobile-core-nav-item{% if request.path == '/' %} active{% endif %}">
-        <span aria-hidden="true">&#8962;</span><small>首页</small>
+        <svg class="mobile-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+        <small>首页</small>
     </a>
     <a href="/tree-hole" class="mobile-core-nav-item{% if request.path.startswith('/tree-hole') %} active{% endif %}">
-        <span aria-hidden="true">&#127795;</span><small>树洞</small>
+        <svg class="mobile-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21v-6"/><path d="M12 15a6 6 0 0 0 6-6c0-3.5-2.7-6-6-6S6 5.5 6 9a6 6 0 0 0 6 6z"/></svg>
+        <small>树洞</small>
     </a>
     <a href="{{ '/new' if session.get('user_id') else '/login' }}" class="mobile-core-nav-item mobile-core-nav-create">
-        <span aria-hidden="true">&#65291;</span><small>发帖</small>
+        <span class="mobile-nav-create-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+        <small>发帖</small>
     </a>
     <a href="{{ '/notifications' if session.get('user_id') else '/login' }}" class="mobile-core-nav-item{% if request.path == '/notifications' %} active{% endif %}">
-        <span aria-hidden="true">&#128276;</span><small>通知</small>
+        <svg class="mobile-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8z"/><path d="M10.5 21a2 2 0 0 0 3 0"/></svg>
+        <small>通知</small>
     </a>
     <a href="{{ '/user/' ~ session.get('user_id') if session.get('user_id') else '/login' }}" class="mobile-core-nav-item{% if request.path.startswith('/user/') %} active{% endif %}">
-        <span aria-hidden="true">&#9673;</span><small>我的</small>
+        <svg class="mobile-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg>
+        <small>{{ '我的' if session.get('user_id') else '登录' }}</small>
     </a>
 </nav>
 {% endblock %}

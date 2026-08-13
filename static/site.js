@@ -446,16 +446,81 @@
     }
 
     function enhanceAdvancedSearch() {
-        document.querySelectorAll(".search-scope-popover input[type='radio']").forEach(function (radio) {
-            radio.addEventListener("change", function () {
-                const form = radio.closest("form");
-                const button = form && form.querySelector("button[type='submit']");
-                const label = radio.closest("label");
+        const toggle = document.querySelector(".search-scope-toggle");
+        const popover = document.querySelector(".search-submit-group .search-scope-popover");
 
-                if (button && label) {
-                    button.textContent = label.textContent.trim();
-                }
-            });
+        if (!toggle || !popover) {
+            return;
+        }
+
+        function openMenu() {
+            popover.hidden = false;
+            toggle.setAttribute("aria-expanded", "true");
+        }
+
+        function closeMenu() {
+            popover.hidden = true;
+            toggle.setAttribute("aria-expanded", "false");
+        }
+
+        toggle.addEventListener("click", function (event) {
+            event.stopPropagation();
+            if (popover.hidden) {
+                openMenu();
+            } else {
+                closeMenu();
+            }
+        });
+
+        popover.querySelectorAll("input[type='radio']").forEach(function (radio) {
+            radio.addEventListener("change", closeMenu);
+        });
+
+        document.addEventListener("click", function (event) {
+            if (!popover.hidden && !popover.contains(event.target) && !toggle.contains(event.target)) {
+                closeMenu();
+            }
+        });
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape" && !popover.hidden) {
+                closeMenu();
+                toggle.focus();
+            }
+        });
+    }
+
+    function setupMobileTopicPicker() {
+        const toggle = document.querySelector(".mobile-topic-toggle");
+        const menu = document.querySelector(".mobile-topic-menu");
+
+        if (!toggle || !menu) {
+            return;
+        }
+
+        function closeMenu() {
+            menu.hidden = true;
+            toggle.setAttribute("aria-expanded", "false");
+        }
+
+        toggle.addEventListener("click", function (event) {
+            event.stopPropagation();
+            const willOpen = menu.hidden;
+            menu.hidden = !willOpen;
+            toggle.setAttribute("aria-expanded", String(willOpen));
+        });
+
+        document.addEventListener("click", function (event) {
+            if (!menu.hidden && !menu.contains(event.target) && !toggle.contains(event.target)) {
+                closeMenu();
+            }
+        });
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape" && !menu.hidden) {
+                closeMenu();
+                toggle.focus();
+            }
         });
     }
 
@@ -745,7 +810,30 @@
         const textarea = assistant.querySelector("textarea");
         const messages = assistant.querySelector(".ai-messages");
         const quickButtons = assistant.querySelectorAll(".ai-quick-actions button");
+        const mobileQuery = window.matchMedia("(max-width: 900px)");
+        const visualViewport = window.visualViewport;
+        let mobileScrollY = 0;
         let sending = false;
+
+        function syncMobileAiViewport() {
+            if (!mobileQuery.matches) {
+                assistant.classList.remove("ai-keyboard-open");
+                document.body.classList.remove("ai-keyboard-active");
+                assistant.style.removeProperty("--ai-visual-height");
+                assistant.style.removeProperty("--ai-keyboard-offset");
+                return;
+            }
+
+            const viewportHeight = Math.round(visualViewport ? visualViewport.height : window.innerHeight);
+            const viewportTop = visualViewport ? visualViewport.offsetTop : 0;
+            const keyboardOffset = Math.max(0, Math.round(window.innerHeight - viewportHeight - viewportTop));
+            const keyboardOpen = document.activeElement === textarea && keyboardOffset > 80;
+
+            assistant.style.setProperty("--ai-visual-height", viewportHeight + "px");
+            assistant.style.setProperty("--ai-keyboard-offset", keyboardOffset + "px");
+            assistant.classList.toggle("ai-keyboard-open", keyboardOpen);
+            document.body.classList.toggle("ai-keyboard-active", keyboardOpen);
+        }
         const aiHistory = [];  // 多轮对话：累积 {role, content}，请求时带上最近几轮
 
         function getPageContext() {
@@ -790,11 +878,15 @@
 
         function setPanel(open) {
             assistant.classList.toggle("open", open);
+            document.body.classList.toggle("ai-panel-active", open && mobileQuery.matches);
 
             if (open) {
                 window.setTimeout(function () {
                     textarea.focus();
                 }, 120);
+            } else {
+                assistant.classList.remove("ai-keyboard-open");
+                document.body.classList.remove("ai-keyboard-active");
             }
         }
 
@@ -862,6 +954,36 @@
         close.addEventListener("click", function () {
             setPanel(false);
         });
+
+        textarea.addEventListener("focus", function () {
+            mobileScrollY = window.scrollY;
+            syncMobileAiViewport();
+            window.setTimeout(function () {
+                syncMobileAiViewport();
+                if (mobileQuery.matches) {
+                    window.scrollTo(0, mobileScrollY);
+                }
+            }, 80);
+        });
+
+        textarea.addEventListener("blur", function () {
+            window.setTimeout(syncMobileAiViewport, 80);
+        });
+
+        if (visualViewport) {
+            visualViewport.addEventListener("resize", syncMobileAiViewport);
+            visualViewport.addEventListener("scroll", syncMobileAiViewport);
+        }
+        window.addEventListener("resize", syncMobileAiViewport);
+
+        document.addEventListener("touchmove", function (event) {
+            if (!mobileQuery.matches || !assistant.classList.contains("open")) {
+                return;
+            }
+            if (!messages.contains(event.target)) {
+                event.preventDefault();
+            }
+        }, { passive: false });
 
         quickButtons.forEach(function (button) {
             button.addEventListener("click", function () {
@@ -1182,6 +1304,7 @@
         setupScrollAnimations();
         promoteFlashMessages();
         enhanceAdvancedSearch();
+        setupMobileTopicPicker();
         ensureBackToTopButton();
         ensureThemeToggleButton();
         bindImagePreviews();

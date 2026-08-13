@@ -17,6 +17,16 @@ def _env_bool(name, default=False):
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def normalize_sqlalchemy_database_url(url: str) -> str:
+    """Convert a standard PostgreSQL DSN to SQLAlchemy's psycopg driver URL."""
+    value = str(url or "").strip()
+    if value.startswith("postgresql://"):
+        return "postgresql+psycopg://" + value[len("postgresql://"):]
+    if value.startswith("postgres://"):
+        return "postgresql+psycopg://" + value[len("postgres://"):]
+    return value
+
+
 class Config:
     """基础配置，被各环境继承。"""
 
@@ -32,7 +42,7 @@ class Config:
         "DATABASE_URL",
         f"sqlite:///{BASE_DIR / 'campus_notes.db'}",
     )
-    SQLALCHEMY_DATABASE_URI = DATABASE_URL
+    SQLALCHEMY_DATABASE_URI = normalize_sqlalchemy_database_url(DATABASE_URL)
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ENGINE_OPTIONS = {
         "pool_pre_ping": True,
@@ -87,6 +97,10 @@ class Config:
     RATELIMIT_HEADERS_ENABLED = True
     RATELIMIT_ENABLED = _env_bool("RATELIMIT_ENABLED", True)
 
+    # --- 注册策略 ---
+    # development/testing 默认保持开放，生产环境由 ProductionConfig 默认收紧。
+    REGISTRATION_MODE = os.environ.get("REGISTRATION_MODE", "open").strip().lower()
+
     # --- 反向代理 ---
     # Caddy 传递 X-Forwarded-For / X-Forwarded-Proto / X-Real-IP；
     # ProxyFix x_for=1 表示信任最后一跳（Caddy），忽略客户端伪造的追加值。
@@ -126,6 +140,9 @@ class ProductionConfig(Config):
     SESSION_COOKIE_SECURE = True  # HTTPS 下必须
     RATELIMIT_ENABLED = True
     RATELIMIT_STORAGE_URI = os.environ.get("REDIS_URL", "redis://redis:6379/0")
+    REGISTRATION_MODE = os.environ.get(
+        "REGISTRATION_MODE", "invite_only"
+    ).strip().lower()
 
     # 生产必须显式设置 SECRET_KEY，且必须是非空字符串
     @property
@@ -150,10 +167,11 @@ class TestingConfig(Config):
     SECRET_KEY = "test-secret-key-only-for-testing"
     # 如果未通过环境变量指定，使用内存数据库
     DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite://")
-    SQLALCHEMY_DATABASE_URI = DATABASE_URL
+    SQLALCHEMY_DATABASE_URI = normalize_sqlalchemy_database_url(DATABASE_URL)
     AI_ENABLED = False
     WTF_CSRF_ENABLED = False
     RATELIMIT_ENABLED = False
+    REGISTRATION_MODE = os.environ.get("REGISTRATION_MODE", "open").strip().lower()
 
 
 _CONFIG_MAP = {

@@ -9,8 +9,10 @@
 - flask db upgrade            : 运行 Alembic 迁移（Phase 2 引入后生效）
 """
 
+import csv
 import json
 import sys
+from pathlib import Path
 
 import click
 from flask import Flask
@@ -27,11 +29,16 @@ def register_cli_commands(app: Flask):
     @app.cli.command("create-admin")
     @click.option("--student-no", required=True, help="学号")
     @click.option("--username", required=True, help="昵称")
-    @click.option("--password", required=True, help="初始密码")
     @with_appcontext
-    def create_admin(student_no, username, password):
+    def create_admin(student_no, username):
         """创建首个站点管理员（仅用于初始化部署）。"""
         import database as db
+
+        student_no = str(student_no or "").strip()
+        if student_no not in db.ADMIN_STUDENT_NOS:
+            raise click.ClickException(
+                "站点管理员学号必须在 25100081-25100085 范围内"
+            )
 
         existing = db.get_user_by_student_no(student_no)
         if existing:
@@ -42,6 +49,12 @@ def register_cli_commands(app: Flask):
                 click.echo(f"已将用户 {username} 升级为站点管理员。")
             return
 
+        password = click.prompt(
+            "初始密码",
+            hide_input=True,
+            confirmation_prompt="再次输入初始密码",
+        )
+
         # 直接创建管理员（绕过邀请码流程）
         user_id = db.create_user(student_no, username, password)
         db.set_user_role(user_id, "admin")
@@ -49,10 +62,14 @@ def register_cli_commands(app: Flask):
         click.echo(f"站点管理员已创建：{username}（学号 {student_no}，ID {user_id}）")
 
     @app.cli.command("invites-issue")
-    @click.option("--role", type=click.Choice(["site_admin", "tree_hole_admin"]), required=True)
+    @click.option(
+        "--role",
+        type=click.Choice(["user", "site_admin", "tree_hole_admin"]),
+        required=True,
+    )
     @click.option("--bound-student-no", required=True, help="绑定学号（仅该学号可使用此邀请码）")
-    @click.option("--count", default=1, help="生成数量")
-    @click.option("--ttl-hours", default=24, help="有效期（小时）")
+    @click.option("--count", type=click.IntRange(1, 100), default=1, help="生成数量")
+    @click.option("--ttl-hours", type=click.IntRange(1, 720), default=24, help="有效期（小时）")
     @click.option("--created-by", type=int, required=True, help="创建者用户 ID")
     @with_appcontext
     def invites_issue(role, bound_student_no, count, ttl_hours, created_by):
@@ -64,10 +81,14 @@ def register_cli_commands(app: Flask):
 
         \b
         bound_student_no 必须与 role 匹配的学号段一致：
+            user            → 25100001-25100080
             site_admin      → 25100081-25100085
             tree_hole_admin → 25100086-25100090
         """
         import database as db
+
+        if not db.is_admin(created_by):
+            raise click.ClickException("created-by 必须是现有站点管理员 user_id")
 
         codes = []
         for _ in range(count):
@@ -80,18 +101,65 @@ def register_cli_commands(app: Flask):
 
     @app.cli.command("invites-import")
     @click.argument("file", type=click.Path(exists=True))
+    @click.option("--created-by", type=int, required=True, help="创建者管理员 user_id")
+    @click.option(
+        "--ttl-hours", type=click.IntRange(1, 720), default=168, show_default=True
+    )
+    @click.option("--output", type=click.Path(dir_okay=False), required=True)
     @with_appcontext
-    def invites_import(file):
+    def invites_import(file, created_by, ttl_hours, output):
         """从 JSON 文件批量导入邀请码。
 
         文件格式：[{"student_no": "25100087", "role": "user"}, ...]
         """
-        with open(file, encoding="utf-8") as f:
-            entries = json.load(f)
+        import database as db
+        from campusshare.services.invite_service import create_invite_codes_batch
 
-        click.echo(f"将导入 {len(entries)} 个邀请码...")
-        # 实际导入逻辑在 Phase 4 实现
-        click.echo("（此命令将在 Phase 4 完整实现）")
+        if not db.is_admin(created_by):
+            raise click.ClickException("created-by 必须是现有站点管理员 user_id")
+
+        output_path = Path(output)
+        if output_path.exists():
+            raise click.ClickException(f"输出文件已存在，拒绝覆盖：{output_path}")
+        if not output_path.parent.exists():
+            raise click.ClickException(f"输出目录不存在：{output_path.parent}")
+
+        try:
+            with open(file, encoding="utf-8") as f:
+                entries = json.load(f)
+        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+            raise click.ClickException(f"无法读取邀请名单 JSON：{error}") from error
+        if not isinstance(entries, list):
+            raise click.ClickException("邀请名单顶层必须是 JSON 数组")
+
+        click.echo(f"将生成 {len(entries)} 个学号绑定邀请码...")
+        try:
+            rows = create_invite_codes_batch(entries, created_by, ttl_hours)
+        except (ValueError, RuntimeError) as error:
+            raise click.ClickException(str(error)) from error
+
+        try:
+            with output_path.open("x", newline="", encoding="utf-8-sig") as handle:
+                writer = csv.DictWriter(
+                    handle,
+                    fieldnames=["student_no", "role", "code", "expires_at"],
+                )
+                writer.writeheader()
+                for row in rows:
+                    writer.writerow({
+                        **row,
+                        "expires_at": row["expires_at"].isoformat(),
+                    })
+        except OSError as error:
+            click.echo("CSV 写入失败；以下明文邀请码仅显示一次：", err=True)
+            for row in rows:
+                click.echo(
+                    f"{row['student_no']},{row['role']},{row['code']}",
+                    err=True,
+                )
+            raise click.ClickException(f"无法写入输出文件：{error}") from error
+
+        click.echo(f"已生成 {len(rows)} 个邀请码：{output_path}")
 
     @app.cli.command("purge-deleted")
     @click.option("--dry-run", is_flag=True, help="只输出将清理的内容，不实际删除")

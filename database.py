@@ -48,6 +48,7 @@ ROLE_TREE_HOLE_ADMIN = "tree_hole_admin"
 # 注意：这两个字符串只用在 admin_invite_codes 表里，跟 users.role 没关系。
 INVITE_ROLE_SITE_ADMIN = "site_admin"
 INVITE_ROLE_TREE_HOLE_ADMIN = "tree_hole_admin"
+INVITE_ROLE_USER = "user"
 # 邀请码默认有效期：24 小时（COLLAB_NOTES.md §13 约定）。
 INVITE_CODE_DEFAULT_TTL_HOURS = 24
 # 邀请码长度：secrets.token_urlsafe(12) 长度约 16，演示时复制粘贴稳。

@@ -31,10 +31,12 @@ from campusshare.services import model_to_dict
 from campusshare.services.user_service import (
     INVITE_CODE_BYTES,
     INVITE_CODE_DEFAULT_TTL_HOURS,
+    INVITE_ROLE_USER,
     INVITE_ROLE_SITE_ADMIN,
     INVITE_ROLE_TREE_HOLE_ADMIN,
     _is_admin_student_no,
     _is_tree_hole_admin_student_no,
+    is_valid_student_no,
 )
 
 
@@ -54,6 +56,8 @@ def hash_invite_code(code: str) -> str:
 
 def _role_to_enum(role: str) -> UserRole:
     """把字符串 role 映射为 UserRole 枚举。"""
+    if role == INVITE_ROLE_USER:
+        return UserRole.user
     if role == INVITE_ROLE_SITE_ADMIN:
         return UserRole.site_admin
     if role == INVITE_ROLE_TREE_HOLE_ADMIN:
@@ -63,9 +67,51 @@ def _role_to_enum(role: str) -> UserRole:
 
 def _role_label(role_value: str) -> str:
     """role 字符串 → 中文标签。"""
+    if role_value == INVITE_ROLE_USER:
+        return "普通用户"
     if role_value == INVITE_ROLE_SITE_ADMIN:
         return "站点管理员"
     return "树洞管理员"
+
+
+def _validate_invite_request(
+    created_by: int,
+    bound_student_no: str,
+    role: str,
+    ttl_hours: int,
+) -> tuple[str, UserRole]:
+    allowed_roles = {
+        INVITE_ROLE_USER,
+        INVITE_ROLE_SITE_ADMIN,
+        INVITE_ROLE_TREE_HOLE_ADMIN,
+    }
+    if role not in allowed_roles:
+        raise ValueError("非法的邀请码 role")
+    if not isinstance(created_by, int) or created_by <= 0:
+        raise ValueError("created_by 必须是已登录的管理员 user_id")
+    if not isinstance(ttl_hours, int) or ttl_hours <= 0 or ttl_hours > 24 * 30:
+        raise ValueError("ttl_hours 取值范围 1-720 小时")
+
+    student_no = str(bound_student_no or "").strip()
+    if not is_valid_student_no(student_no):
+        raise ValueError("bound_student_no 不在允许注册范围内")
+    if role == INVITE_ROLE_USER and (
+        _is_admin_student_no(student_no)
+        or _is_tree_hole_admin_student_no(student_no)
+    ):
+        raise ValueError("普通用户邀请码只能绑定 25100001-25100080")
+    if role == INVITE_ROLE_SITE_ADMIN and not _is_admin_student_no(student_no):
+        raise ValueError(
+            "bound_student_no 不在站点管理员学号段（25100081-25100085）内"
+        )
+    if (
+        role == INVITE_ROLE_TREE_HOLE_ADMIN
+        and not _is_tree_hole_admin_student_no(student_no)
+    ):
+        raise ValueError(
+            "bound_student_no 不在树洞管理员学号段（25100086-25100090）内"
+        )
+    return student_no, _role_to_enum(role)
 
 
 # =====================================================
@@ -90,28 +136,9 @@ def create_admin_invite_code(
 
     安全设计：仅向 ``code_hash`` 列写入 SHA-256 哈希，明文只在本次返回。
     """
-    if role not in (INVITE_ROLE_SITE_ADMIN, INVITE_ROLE_TREE_HOLE_ADMIN):
-        raise ValueError("非法的邀请码 role")
-    if not isinstance(created_by, int) or created_by <= 0:
-        raise ValueError("created_by 必须是已登录的管理员 user_id")
-    if not isinstance(ttl_hours, int) or ttl_hours <= 0 or ttl_hours > 24 * 30:
-        raise ValueError("ttl_hours 取值范围 1-720 小时")
-
-    bound_student_no = str(bound_student_no or "").strip()
-    if not bound_student_no:
-        raise ValueError("bound_student_no 不能为空")
-
-    # 校验 bound_student_no 与 role 匹配
-    if role == INVITE_ROLE_SITE_ADMIN and not _is_admin_student_no(bound_student_no):
-        raise ValueError(
-            "bound_student_no 不在站点管理员学号段（25100081-25100085）内"
-        )
-    if role == INVITE_ROLE_TREE_HOLE_ADMIN and not _is_tree_hole_admin_student_no(bound_student_no):
-        raise ValueError(
-            "bound_student_no 不在树洞管理员学号段（25100086-25100090）内"
-        )
-
-    role_enum = _role_to_enum(role)
+    bound_student_no, role_enum = _validate_invite_request(
+        created_by, bound_student_no, role, ttl_hours
+    )
 
     expires_at = datetime.utcnow() + timedelta(hours=ttl_hours)
 
@@ -135,6 +162,71 @@ def create_admin_invite_code(
             continue
         return code
     raise RuntimeError("生成邀请码连续撞库，请重试")
+
+
+def create_invite_codes_batch(
+    entries: list[dict],
+    created_by: int,
+    ttl_hours: int = INVITE_CODE_DEFAULT_TTL_HOURS,
+) -> list[dict]:
+    """Validate all entries, then create all codes in one transaction."""
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("邀请列表不能为空")
+
+    validated: list[tuple[str, str, UserRole]] = []
+    seen_students: set[str] = set()
+    for index, entry in enumerate(entries, start=1):
+        if not isinstance(entry, dict):
+            raise ValueError(f"第 {index} 项必须是对象")
+        role = str(entry.get("role", INVITE_ROLE_USER)).strip()
+        student_no, role_enum = _validate_invite_request(
+            created_by,
+            entry.get("student_no", ""),
+            role,
+            ttl_hours,
+        )
+        if student_no in seen_students:
+            raise ValueError(f"学号 {student_no} 在导入文件中重复")
+        seen_students.add(student_no)
+        validated.append((student_no, role, role_enum))
+
+    expires_at = datetime.utcnow() + timedelta(hours=ttl_hours)
+    results: list[dict] = []
+    generated_hashes: set[str] = set()
+    try:
+        for student_no, role, role_enum in validated:
+            for _ in range(3):
+                code = secrets.token_urlsafe(INVITE_CODE_BYTES)
+                code_hash = _hash_code(code)
+                if code_hash in generated_hashes:
+                    continue
+                existing = db.session.execute(
+                    select(InviteCode.id).where(InviteCode.code_hash == code_hash)
+                ).scalar_one_or_none()
+                if existing is not None:
+                    continue
+                generated_hashes.add(code_hash)
+                db.session.add(InviteCode(
+                    code_hash=code_hash,
+                    bound_student_no=student_no,
+                    role=role_enum,
+                    created_by=created_by,
+                    expires_at=expires_at,
+                ))
+                results.append({
+                    "student_no": student_no,
+                    "role": role,
+                    "code": code,
+                    "expires_at": expires_at,
+                })
+                break
+            else:
+                raise RuntimeError("生成邀请码连续撞库，请重试")
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+    return results
 
 
 def consume_admin_invite_code(

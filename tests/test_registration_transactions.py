@@ -418,6 +418,99 @@ def test_concurrent_registration_only_one_succeeds():
         assert get_invite_status(code) == "used", "并发后邀请码应当被标记为已用"
 
 
+# ---- 11. 封闭内测：普通用户必须使用绑定学号的邀请码 --------------------------
+
+def test_invite_only_regular_user_requires_bound_invite():
+    """invite_only 模式下，普通用户无邀请码不可注册，正确邀请码可注册。"""
+    old_mode = app.config.get("REGISTRATION_MODE")
+    app.config["REGISTRATION_MODE"] = "invite_only"
+    try:
+        with app.app_context():
+            reset_database()
+            create_first_admin()
+
+            try:
+                db.register_user(USER_SNO_1, "封闭内测用户", PASSWORD)
+                assert False, "invite_only 模式下普通用户无邀请码应失败"
+            except ValueError as e:
+                assert "邀请码" in str(e), f"错误消息应提示邀请码，实际：{e}"
+
+            code = make_invite(USER_SNO_1, db.INVITE_ROLE_USER)
+            user_id = db.register_user(
+                USER_SNO_1,
+                "封闭内测用户",
+                PASSWORD,
+                invite_code=code,
+            )
+            assert user_id > 0
+            assert get_invite_status(code) == "used"
+    finally:
+        app.config["REGISTRATION_MODE"] = old_mode
+
+
+def test_invite_only_regular_user_rejects_wrong_student():
+    """绑定给另一学号的普通邀请码不可被冒用，失败后邀请码仍可用。"""
+    old_mode = app.config.get("REGISTRATION_MODE")
+    app.config["REGISTRATION_MODE"] = "invite_only"
+    try:
+        with app.app_context():
+            reset_database()
+            create_first_admin()
+            code = make_invite(USER_SNO_1, db.INVITE_ROLE_USER)
+
+            try:
+                db.register_user(
+                    USER_SNO_2,
+                    "错误学号用户",
+                    PASSWORD,
+                    invite_code=code,
+                )
+                assert False, "绑定给其他学号的邀请码应失败"
+            except ValueError as e:
+                assert "当前学号" in str(e), f"错误消息应提示学号不匹配，实际：{e}"
+
+            assert get_invite_status(code) == "unused", "失败不应消费邀请码"
+    finally:
+        app.config["REGISTRATION_MODE"] = old_mode
+
+
+def test_batch_invites_validate_before_single_transaction():
+    """批量邀请先全量校验；任一无效时不得写入部分数据。"""
+    from campusshare.models.invite import InviteCode
+    from campusshare.services.invite_service import create_invite_codes_batch
+    from campusshare.extensions import db as flask_db
+
+    with app.app_context():
+        reset_database()
+        create_first_admin()
+        admin_id = db.get_user_by_student_no(ADMIN_SNO_1)["id"]
+
+        try:
+            create_invite_codes_batch(
+                [
+                    {"student_no": USER_SNO_1, "role": "user"},
+                    {"student_no": ADMIN_SNO_2, "role": "user"},
+                ],
+                admin_id,
+            )
+            assert False, "角色与学号段不符时批量生成应失败"
+        except ValueError:
+            pass
+
+        count = flask_db.session.query(InviteCode).count()
+        assert count == 0, f"批量校验失败后不应写入邀请码，实际 {count} 条"
+
+        rows = create_invite_codes_batch(
+            [
+                {"student_no": USER_SNO_1, "role": "user"},
+                {"student_no": USER_SNO_2, "role": "user"},
+            ],
+            admin_id,
+        )
+        assert len(rows) == 2
+        assert flask_db.session.query(InviteCode).count() == 2
+
+
 # ----------------------------------------------------------------------
 # 4) 入口
 # ----------------------------------------------------------------------
@@ -433,6 +526,9 @@ TEST_FUNCTIONS = [
     ("管理员段无邀请码 → 注册失败（无 bootstrap 例外）", test_admin_segment_without_invite_fails),
     ("create_admin_invite_code 校验 bound_student_no 与 role", test_create_invite_validates_bound_student_no),
     ("并发注册同一邀请码 → 恰好一个成功", test_concurrent_registration_only_one_succeeds),
+    ("封闭内测普通用户 → 必须使用绑定邀请码", test_invite_only_regular_user_requires_bound_invite),
+    ("封闭内测普通用户 → 拒绝冒用其他学号邀请码", test_invite_only_regular_user_rejects_wrong_student),
+    ("批量邀请码 → 全量校验后单事务写入", test_batch_invites_validate_before_single_transaction),
 ]
 
 

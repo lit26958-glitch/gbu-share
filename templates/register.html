@@ -3,6 +3,7 @@
 {% block title %}注册 - CampusShare{% endblock %}
 
 {% block auth_content %}
+{% set invite_only = config.REGISTRATION_MODE == 'invite_only' %}
 <h1>注册</h1>
         <p>创建账号后就可以发布校园主题和参与讨论。</p>
 
@@ -27,22 +28,28 @@
                    placeholder="25100001 - 25100090"
                    required>
 
-            {# 邀请码字段：默认折叠，JS 检测到 81-90 段时展开；无 JS 时仍可手动填 #}
+            {# 封闭内测时所有人必填；开放模式仅管理员学号段显示。 #}
             <div id="invite-code-block"
                  class="invite-code-block"
-                 hidden>
+                 data-invite-only="{{ '1' if invite_only else '0' }}"
+                 {% if not invite_only %}hidden{% endif %}>
                 <label for="invite_code">
-                    管理员邀请码
+                    邀请码
                     <span id="invite-code-role-hint" class="invite-code-hint"></span>
                 </label>
                 <input id="invite_code"
                        type="text"
                        name="invite_code"
                        autocomplete="off"
-                       placeholder="请粘贴现任站点管理员生成的邀请码">
+                       placeholder="请粘贴与你的学号绑定的邀请码"
+                       {% if invite_only %}required{% endif %}>
                 <p class="invite-code-note">
-                    25100081-090 段学号必须凭邀请码注册。
-                    没有邀请码请联系站点管理员（在 /admin 页面生成）。
+                    {% if invite_only %}
+                        当前为封闭内测，仅受邀学号可以注册。
+                    {% else %}
+                        25100081-090 段学号必须凭邀请码注册。
+                    {% endif %}
+                    没有邀请码请联系站点管理员。
                 </p>
             </div>
 
@@ -72,18 +79,19 @@
                 var hint = document.getElementById("invite-code-role-hint");
                 var invite = document.getElementById("invite_code");
                 if (!snoInput || !block || !hint || !invite) return;
+                var inviteOnly = block.dataset.inviteOnly === "1";
 
                 function update() {
                     var raw = (snoInput.value || "").trim();
                     var n = parseInt(raw, 10);
                     var isSiteAdmin = (n >= 25100081 && n <= 25100085);
                     var isTreeHole = (n >= 25100086 && n <= 25100090);
-                    if (isSiteAdmin || isTreeHole) {
+                    if (inviteOnly || isSiteAdmin || isTreeHole) {
                         block.hidden = false;
                         invite.required = true;
                         hint.textContent = isSiteAdmin
-                            ? "（该学号将注册为站点管理员）"
-                            : "（该学号将注册为树洞管理员）";
+                            ? "（站点管理员）"
+                            : (isTreeHole ? "（树洞管理员）" : "（普通用户）");
                     } else {
                         block.hidden = true;
                         invite.required = false;

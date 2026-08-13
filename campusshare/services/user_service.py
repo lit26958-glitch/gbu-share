@@ -17,6 +17,7 @@ import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 
+from flask import current_app, has_app_context
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
@@ -50,6 +51,7 @@ ROLE_TREE_HOLE_ADMIN = "tree_hole_admin"
 
 INVITE_ROLE_SITE_ADMIN = "site_admin"
 INVITE_ROLE_TREE_HOLE_ADMIN = "tree_hole_admin"
+INVITE_ROLE_USER = "user"
 
 # 邀请码生成参数（与旧 database.py 保持一致）
 INVITE_CODE_DEFAULT_TTL_HOURS = 24
@@ -130,6 +132,21 @@ def _role_for_student_no(student_no: str) -> Optional[str]:
     if student_no in TREE_HOLE_ADMIN_STUDENT_NOS:
         return INVITE_ROLE_TREE_HOLE_ADMIN
     return None
+
+
+def _registration_mode() -> str:
+    """Return the configured registration policy, failing closed on typos."""
+    mode = (
+        current_app.config.get("REGISTRATION_MODE", "open")
+        if has_app_context()
+        else "open"
+    )
+    mode = str(mode or "").strip().lower()
+    if mode not in {"open", "invite_only"}:
+        raise RuntimeError(
+            "REGISTRATION_MODE must be 'open' or 'invite_only'"
+        )
+    return mode
 
 
 # =====================================================
@@ -230,15 +247,14 @@ def create_user(
     )
     db.session.add(user)
     try:
+        db.session.flush()
+        # 用户与档案必须在同一事务内创建，避免留下没有档案的半成品用户。
+        profile = UserProfile(user_id=user.id, signature=DEFAULT_SIGNATURE)
+        db.session.add(profile)
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
-        raise ValueError("该学号已经注册")
-
-    # 创建用户档案（signature 默认值）
-    profile = UserProfile(user_id=user.id, signature=DEFAULT_SIGNATURE)
-    db.session.add(profile)
-    db.session.commit()
+        raise ValueError("该学号或昵称已经注册")
 
     return user.id
 
@@ -275,6 +291,8 @@ def register_user(
         raise ValueError("学号不在允许注册范围内（25100001 ~ 25100090）")
 
     required_role = _role_for_student_no(student_no)
+    if required_role is None and _registration_mode() == "invite_only":
+        required_role = INVITE_ROLE_USER
     needs_invite = required_role is not None
 
     if needs_invite and not invite_code:
@@ -318,11 +336,12 @@ def register_user(
 
         invite_role = invite.role.value if hasattr(invite.role, "value") else str(invite.role)
         if invite_role != required_role:
-            wanted_label = (
-                "站点管理员"
-                if required_role == INVITE_ROLE_SITE_ADMIN
-                else "树洞管理员"
-            )
+            wanted_labels = {
+                INVITE_ROLE_USER: "普通用户",
+                INVITE_ROLE_SITE_ADMIN: "站点管理员",
+                INVITE_ROLE_TREE_HOLE_ADMIN: "树洞管理员",
+            }
+            wanted_label = wanted_labels[required_role]
             raise ValueError(f"该邀请码不适用于此学号段（仅{wanted_label}可用）")
 
         # 校验 bound_student_no：邀请码绑定的学号必须与注册学号一致

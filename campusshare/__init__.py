@@ -130,13 +130,22 @@ def create_app(config_name=None):
     with app.app_context():
         from . import models  # noqa: F401
 
-        # SQLite PRAGMA 仅在 SQLite 连接上执行，PostgreSQL 不兼容
+        # SQLite PRAGMA：通过 SQLAlchemy 事件监听器在每个新 DBAPI 连接上执行。
+        # 必须用 event.listens_for("connect") 而非一次性 connect()，
+        # 因为连接池中的后续连接不会继承第一个连接的 PRAGMA 设置。
+        # foreign_keys = ON 确保外键约束在 SQLite 中生效（默认关闭）。
         db_uri = app.config.get("SQLALCHEMY_DATABASE_URI", "")
         if db_uri.startswith("sqlite"):
-            with db.engine.connect() as conn:
-                conn.execute(db.text("PRAGMA journal_mode = WAL"))
-                conn.execute(db.text("PRAGMA synchronous = NORMAL"))
-                conn.commit()
+            from sqlalchemy import event
+
+            @event.listens_for(db.engine, "connect")
+            def _set_sqlite_pragmas(dbapi_connection, connection_record):
+                cursor = dbapi_connection.cursor()
+                cursor.execute("PRAGMA journal_mode = WAL")
+                cursor.execute("PRAGMA synchronous = NORMAL")
+                cursor.execute("PRAGMA foreign_keys = ON")
+                cursor.execute("PRAGMA busy_timeout = 5000")
+                cursor.close()
 
     # 注册 Flask app 引用到 database 模块，使服务层函数在请求外也可调用
     if hasattr(_db_module, "_set_flask_app"):

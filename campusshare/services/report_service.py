@@ -127,13 +127,20 @@ def _report_to_dict(report: Optional[Report]) -> Optional[dict]:
 
     d = model_to_dict(report)
 
-    # ---- target_type / target_id（旧字段，向后兼容）----
+    # ---- target_type / target_id（优先用实时外键，清理后回退快照）----
     if report.post_id is not None:
         target_type = "post"
         target_id = report.post_id
-    else:
+    elif report.comment_id is not None:
         target_type = "comment"
         target_id = report.comment_id
+    elif report.target_type_snapshot:
+        # 实体已被物理清理（purge），外键被 SET NULL，使用创建时写入的快照
+        target_type = report.target_type_snapshot
+        target_id = report.target_id_snapshot
+    else:
+        target_type = ""
+        target_id = 0
     d["target_type"] = target_type
     d["target_id"] = target_id
 
@@ -225,6 +232,8 @@ def create_report(
         reporter_id=reporter_id,
         reason=reason,
         status=ReportStatus.pending,
+        target_type_snapshot=target_type,
+        target_id_snapshot=target_id,
     )
     db.session.add(report)
     db.session.commit()

@@ -420,6 +420,18 @@ def test_restore_cleanup_temp():
     assert "RESTORE_DIR" in content, "应清理恢复临时目录"
 
 
+def test_restore_fails_closed_on_incomplete_backup():
+    """实际恢复缺少数据库或上传归档时必须失败，pg_restore 非零不可放行。"""
+    content = read_file(DEPLOY_DIR / "restore.sh")
+    assert "find_pg_dump || return 0" not in content
+    assert "find_uploads_tar || return 0" not in content
+    assert "pg_restore 恢复临时数据库失败" in content
+    assert "--single-transaction" in content
+    assert "--exit-on-error" in content
+    assert "恢复快照必须同时包含公开和私密上传卷备份" in content
+    assert 'if [ "$DRY_RUN" != "1" ]; then' in content
+
+
 # =====================================================
 # 测试用例：健康检查端点
 # =====================================================
@@ -679,6 +691,7 @@ TEST_FUNCTIONS = [
     ("restore tar 解包", test_restore_tar_extract),
     ("restore 覆盖前备份", test_restore_backup_before_overwrite),
     ("restore 清理临时目录", test_restore_cleanup_temp),
+    ("restore 不完整备份失败关闭", test_restore_fails_closed_on_incomplete_backup),
     # 健康检查
     ("/health/live 返回 200", test_health_live_returns_200),
     ("/health/ready 返回 200", test_health_ready_returns_200),

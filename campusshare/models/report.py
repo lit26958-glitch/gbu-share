@@ -53,18 +53,24 @@ class ReportAction(enum.Enum):
 class Report(db.Model):
     """举报表。
 
-    ``post_id`` 和 ``comment_id`` 互斥（CHECK 约束保证二选一），
+    ``post_id`` 和 ``comment_id`` 互斥；物理清理后可同时为空，
     替代原 ``target_type`` + ``target_id`` 的多态设计。
     ``content_snapshot`` 在处理时保存被举报内容的快照，确保审计可追溯。
     """
 
     __tablename__ = "reports"
     __table_args__ = (
-        # 二选一约束：post_id 和 comment_id 有且仅有一个非空
+        # 互斥约束：post_id 和 comment_id 不能同时有值。
+        # 允许两者均为 NULL（实体被物理清理后，ON DELETE SET NULL 会置空），
+        # 此时通过 target_type_snapshot + target_id_snapshot 保留原始引用。
         CheckConstraint(
-            "(post_id IS NOT NULL AND comment_id IS NULL) "
-            "OR (post_id IS NULL AND comment_id IS NOT NULL)",
+            "NOT (post_id IS NOT NULL AND comment_id IS NOT NULL)",
             name="ck_reports_target_exclusive",
+        ),
+        CheckConstraint(
+            "target_type_snapshot IN ('post', 'comment') "
+            "AND target_id_snapshot > 0",
+            name="ck_reports_target_snapshot_valid",
         ),
         Index("idx_reports_status_created", "status", "created_at"),
         Index("idx_reports_post", "post_id"),
@@ -128,6 +134,16 @@ class Report(db.Model):
     # 快照中保存的作者学号（便于追溯）
     snapshot_author_no: Mapped[str] = mapped_column(
         String(32), nullable=False, default="", server_default="",
+    )
+
+    # ---- 举报目标快照（创建时写入，不可变）----
+    # 实体被物理清理后（purge），post_id / comment_id 会被 ON DELETE SET NULL
+    # 置为 NULL。此时通过这两个快照字段保留原始引用，使举报历史始终可追溯。
+    target_type_snapshot: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="", server_default="",
+    )
+    target_id_snapshot: Mapped[int] = mapped_column(
+        nullable=False, default=0, server_default="0",
     )
 
     created_at: Mapped[datetime] = mapped_column(

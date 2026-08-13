@@ -522,8 +522,8 @@ def resolve_report_with_audit(
         target_id=report_id,
         details={
             "resolution": resolution,
-            "target_type": "post" if report.post_id else "comment",
-            "target_id": report.post_id or report.comment_id,
+            "target_type": report.target_type_snapshot or ("post" if report.post_id else "comment"),
+            "target_id": report.post_id or report.comment_id or report.target_id_snapshot,
             "admin_note": report.admin_note,
         },
         ip_address=ip_address,

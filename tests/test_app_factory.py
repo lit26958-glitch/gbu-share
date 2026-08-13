@@ -220,6 +220,54 @@ def test_development_default_secret_key():
             os.environ.pop("SECRET_KEY", None)
 
 
+def test_sqlite_foreign_keys_enabled_on_all_connections():
+    """每个 SQLAlchemy 连接都应启用 foreign_keys = ON。
+
+    SQLite 默认关闭外键约束，必须在每个新连接上显式启用。
+    使用 event.listens_for("connect") 确保连接池中的所有连接都生效。
+    """
+    fd, db_path = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    os.unlink(db_path)
+
+    old_url = os.environ.get("DATABASE_URL")
+    os.environ["DATABASE_URL"] = f"sqlite:///{db_path}"
+
+    try:
+        from campusshare import create_app
+        app = create_app("testing")
+
+        with app.app_context():
+            from campusshare.extensions import db
+
+            # 检查第一个连接
+            with db.engine.connect() as conn1:
+                fk1 = conn1.execute(
+                    __import__("sqlalchemy").text("PRAGMA foreign_keys")
+                ).scalar()
+                assert fk1 == 1, f"第一个连接 foreign_keys 应为 1，实际为 {fk1}"
+
+            # 检查第二个连接（从连接池获取或新建）
+            with db.engine.connect() as conn2:
+                fk2 = conn2.execute(
+                    __import__("sqlalchemy").text("PRAGMA foreign_keys")
+                ).scalar()
+                assert fk2 == 1, f"第二个连接 foreign_keys 应为 1，实际为 {fk2}"
+
+            # 检查 busy_timeout
+            with db.engine.connect() as conn3:
+                bt = conn3.execute(
+                    __import__("sqlalchemy").text("PRAGMA busy_timeout")
+                ).scalar()
+                assert bt >= 5000, f"busy_timeout 应 >= 5000，实际为 {bt}"
+    finally:
+        if old_url is not None:
+            os.environ["DATABASE_URL"] = old_url
+        else:
+            os.environ.pop("DATABASE_URL", None)
+        _cleanup_db(db_path)
+
+
 # =====================================================
 # 主入口
 # =====================================================
@@ -232,6 +280,7 @@ TEST_FUNCTIONS = [
     ("production SECRET_KEY 类型为 str", test_production_secret_key_must_be_string),
     ("production 空 SECRET_KEY 拒绝启动", test_production_empty_secret_key_fails),
     ("development 默认 SECRET_KEY 可用", test_development_default_secret_key),
+    ("SQLite 所有连接启用 foreign_keys = ON", test_sqlite_foreign_keys_enabled_on_all_connections),
 ]
 
 

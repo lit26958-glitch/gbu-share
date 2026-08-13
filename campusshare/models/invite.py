@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy import String, DateTime, ForeignKey, func, Index, Enum
@@ -94,7 +94,13 @@ class InviteCode(db.Model):
     @property
     def is_expired(self) -> bool:
         """是否已过期。"""
-        return datetime.utcnow() > self.expires_at
+        # PostgreSQL returns timezone-aware values for DateTime(timezone=True),
+        # while SQLite returns naive values. Compare using the same awareness.
+        if self.expires_at.tzinfo is not None:
+            now = datetime.now(self.expires_at.tzinfo)
+        else:
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+        return now > self.expires_at
 
     def __repr__(self) -> str:
         return f"<InviteCode #{self.id} role={self.role.value} bound={self.bound_student_no}>"

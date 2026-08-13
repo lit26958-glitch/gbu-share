@@ -51,6 +51,7 @@ def test_postgresql_closed_beta_and_content_lifecycle():
 
     barrier = threading.Barrier(2)
     outcomes: list[str] = []
+    registration_errors: list[str] = []
     lock = threading.Lock()
 
     def register_same_student(suffix: str):
@@ -63,6 +64,10 @@ def test_postgresql_closed_beta_and_content_lifecycle():
             outcome = "success"
         except ValueError:
             outcome = "failure"
+        except Exception as error:  # surface thread failures in the main assertion
+            with lock:
+                registration_errors.append(repr(error))
+            return
         with lock:
             outcomes.append(outcome)
 
@@ -74,6 +79,7 @@ def test_postgresql_closed_beta_and_content_lifecycle():
         thread.start()
     for thread in threads:
         thread.join(timeout=30)
+    assert registration_errors == []
     assert sorted(outcomes) == ["failure", "success"]
 
     with app.app_context():

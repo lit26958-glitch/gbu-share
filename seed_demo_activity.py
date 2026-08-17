@@ -66,13 +66,29 @@ def ensure_users():
 _NAME_CACHE = {}
 
 
+_AUTO_SEQ = [20]
+
+
 def uid(username):
-    """昵称 → user_id。整脚本只用昵称，便于校对。"""
+    """昵称 → user_id；查不到时自动注册一个演示账号（密码同 demo123）。"""
     if username in _NAME_CACHE:
         return _NAME_CACHE[username]
     user_id = db.get_user_id_by_username(username)
     if user_id is None:
-        raise RuntimeError(f"找不到用户：{username}")
+        student_no = next(
+            (
+                f"251000{seq:02d}"
+                for seq in range(20, 81)
+                if not db.is_student_no_registered(f"251000{seq:02d}")
+            ),
+            None,
+        )
+        if student_no is None:
+            raise RuntimeError(f"普通段学号耗尽，无法自动注册：{username}")
+        db.create_user(student_no, username, DEMO_PASSWORD)
+        user_id = db.get_user_id_by_username(username)
+        if user_id is None:
+            raise RuntimeError(f"自动注册失败：{username}")
     _NAME_CACHE[username] = user_id
     return user_id
 
@@ -659,7 +675,10 @@ def run_scripts():
 
 def seed_announcements():
     """admin 发 2 条公告，其中 1 条置顶。"""
-    admin_id = uid("francis")
+    ADMIN_STUDENT_NO = "25100081"
+    if not db.is_student_no_registered(ADMIN_STUDENT_NO):
+        db.create_user(ADMIN_STUDENT_NO, "站点管理员", DEMO_PASSWORD)
+    admin_id = db.get_user_by_student_no(ADMIN_STUDENT_NO)["id"]
 
     # 公告也按标题幂等
     existing_anns = db.get_all_announcements()
@@ -890,7 +909,10 @@ def _approve_existing_pending_seed():
 
 def seed_tree_holes():
     """用「树洞君」代发若干条树洞贴 + 实名/投稿人混搭评论。"""
-    reviewer_id = uid("树洞君小桃")
+    REVIEWER_STUDENT_NO = "25100086"
+    if not db.is_student_no_registered(REVIEWER_STUDENT_NO):
+        db.create_user(REVIEWER_STUDENT_NO, "树洞君小桃", DEMO_PASSWORD)
+    reviewer_id = db.get_user_by_student_no(REVIEWER_STUDENT_NO)["id"]
     sys_uid = db.get_or_create_tree_hole_system_user()
 
     for script in TREE_HOLE_SCRIPTS:

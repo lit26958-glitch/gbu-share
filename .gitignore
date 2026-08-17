@@ -12,6 +12,9 @@ campus_notes.db
 campus_notes.db-journal
 campus_notes.db-shm
 campus_notes.db-wal
+campus_notes_v2.db
+campus_notes_v2.db-shm
+campus_notes_v2.db-wal
 
 # 临时迁移文件
 tmp_migration.db

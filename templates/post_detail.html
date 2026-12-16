@@ -1,4 +1,5 @@
 {% extends "forum_base.html" %}
+{% from "partials/icons.html" import icon %}
 
 {% block title %}{{ post.title }}{% endblock %}
 
@@ -191,19 +192,19 @@
                     <button type="submit"
                             class="action-btn {% if post.is_liked %}liked-btn{% endif %}">
                         {% if post.is_liked %}
-                            👍 已赞 {{ post.like_count }}
+                            {{ icon('heart') }} 已赞 {{ post.like_count }}
                         {% else %}
-                            👍 点赞 {{ post.like_count }}
+                            {{ icon('heart') }} 点赞 {{ post.like_count }}
                         {% endif %}
                     </button>
                 </form>
 
                 <span class="comment-num">
-                    💬 评论 {{ post.comment_count }}
+                    {{ icon('message-square') }} 评论 {{ post.comment_count }}
                 </span>
 
                 <span class="view-num">
-                    👀 浏览 {{ post.view_count }}
+                    {{ icon('eye') }} 浏览 {{ post.view_count }}
                 </span>
 
                 <!-- 作者本人或管理员可以删除 -->
@@ -427,9 +428,9 @@
                         <button type="submit"
                                 class="comment-like {% if comment.is_liked %}liked-btn{% endif %}">
                             {% if comment.is_liked %}
-                                👍 已赞 {{ comment.like_count }}
+                                {{ icon('heart') }} 已赞 {{ comment.like_count }}
                             {% else %}
-                                👍 点赞 {{ comment.like_count }}
+                                {{ icon('heart') }} 点赞 {{ comment.like_count }}
                             {% endif %}
                         </button>
                     </form>
@@ -561,6 +562,4 @@
         </section>
 {% endblock %}
 
-{% block page_scripts %}
-</div>
-{% endblock %}
+{% block page_scripts %}{% endblock %}

@@ -1,430 +1,224 @@
 {% extends "forum_base.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/post_card.html" import post_card with context %}
 
-{% block title %}校园论坛{% endblock %}
+{% block title %}{% if current_tag != '全部帖子' %}{{ current_tag }} · 校园论坛{% elif keyword %}搜索：{{ keyword }} · 校园论坛{% else %}GBU Share · 校园论坛{% endif %}{% endblock %}
+{% block content_class %}page-content--wide{% endblock %}
 
 {% block forum_content %}
-<!-- 搜索栏：keyword + search_scope 共同决定搜索范围 -->
-        <div class="top-bar">
-            <form method="GET" action="/" class="search-form advanced-search">
-                <div class="search-field-wrap">
-                    <input type="text"
-                           name="keyword"
-                           placeholder="搜索帖子、内容或发帖人..."
-                           value="{{ keyword }}"
-                           autocomplete="off">
-                </div>
+{% set is_home_view = (not keyword) and current_tag == '全部帖子' and pagination.page == 1 %}
+{% set hot_sections = hot_strip_sections | selectattr('cards') | list %}
+{% set has_rail = is_home_view and hot_sections %}
 
-                {% if current_tag != '全部帖子' %}
-                    <input type="hidden" name="tag" value="{{ current_tag }}">
-                {% endif %}
+<div class="home-shell{% if has_rail %} home-shell--with-rail{% endif %}">
+    <div class="home-main">
 
-                <div class="search-submit-group">
-                    <button type="submit" class="search-submit-btn">搜索</button>
-                    <button type="button"
-                            class="search-scope-toggle"
-                            aria-expanded="false"
-                            aria-haspopup="true"
-                            aria-label="切换搜索范围">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                    </button>
-                    <div class="search-scope-popover" hidden>
-                        {% for scope, label in search_scopes.items() %}
-                            <label>
-                                <input type="radio"
-                                       name="search_scope"
-                                       value="{{ scope }}"
-                                       {% if search_scope == scope %}checked{% endif %}>
-                                <span>{{ label }}</span>
-                            </label>
-                        {% endfor %}
+        {% if is_home_view %}
+            <section class="home-hero" aria-label="欢迎与搜索">
+                <div class="home-hero-copy">
+                    <span class="home-hero-eyebrow">GBU SHARE · 大湾区大学校园社区</span>
+                    <h1>发现校园里的好内容</h1>
+                    <p>分享课程笔记、校园生活与求助答疑，和同学一起把讨论留下来。</p>
+                    <div class="home-hero-links">
+                        <a href="/announcements" class="hero-link">{{ icon('megaphone') }} 公告中心</a>
+                        <a href="/tree-hole" class="hero-link hero-link-anon">{{ icon('leaf') }} 匿名树洞</a>
                     </div>
                 </div>
-            </form>
-        </div>
-
-
-        <!-- 公告栏：使用中端传入的 announcements，不再写死公告内容 -->
-        {% if search_summary and (search_summary.keyword or current_tag != "匿名树洞") %}
-            <div class="search-result-summary">
-                {% if search_summary.keyword %}
-                    正在以“{{ search_summary.scope_label }}”查找
-                    <strong>{{ search_summary.keyword }}</strong>
-                {% else %}
-                    正在浏览专题
-                {% endif %}
-                {% if search_summary.tag != '全部帖子' %}
-                    · 专题：<strong>{{ search_summary.tag }}</strong>
-                {% endif %}
-                · 共找到 <strong>{{ search_summary.total_posts }}</strong> 篇笔记
-                <a href="/" class="clear-search-link">清除条件</a>
-            </div>
-        {% endif %}
-
-        <section class="notice-box home-announcement-panel">
-
-            <div class="notice-title">
-                📢 置顶公告
-            </div>
-
-            {% if announcement_slots %}
-
-                <div class="home-announcement-grid announcement-count-{{ pinned_announcements | length }}">
-
-                    {% for item in announcement_slots %}
-
-                        {% if item %}
-                            <a href="/announcement/{{ item.id }}"
-                               class="home-announcement-card">
-                                <strong>{{ item.title }}</strong>
-                                <span>{{ item.created_at }}</span>
-                                <small>{{ item.username }}</small>
-                            </a>
-                        {% else %}
-                            <div class="home-announcement-card is-empty">
-                                <strong>等待置顶公告</strong>
-                                <span>管理员可在公告详情页设置</span>
-                                <small>公告中心</small>
-                            </div>
-                        {% endif %}
-
-                    {% endfor %}
-
+                <div class="home-hero-search">
+                    {% include "partials/search_form.html" %}
                 </div>
-
-            {% else %}
-
-                <div class="notice-empty">
-                    暂无置顶公告，请到公告中心查看全部公告。
-                </div>
-
-            {% endif %}
-
-            <a href="/announcements"
-               class="notice-admin-link">
-                公告中心
-            </a>
-
-            {% if current_user_admin %}
-                <a href="/admin"
-                   class="notice-admin-link">
-                    管理后台
-                </a>
-
-                <a href="/announcement/new"
-                   class="notice-admin-link">
-                    发布公告
-                </a>
-            {% endif %}
-
-        </section>
-
-
-        <!-- 旧的推荐区已被下方热门栏替代，2026-06-12 移除。 -->
-
-
-        <!-- ========== 热门栏：今日热议 / 本周最赞 / 新人发帖 ==========
-             三栏并排紧凑列表，每栏 5 条；点「更多 →」进 /hot/<key> 看完整列表。
-             只在「真正的首页」展示：没有搜索词、没有 tag 筛选、且在第 1 页。 -->
-        {% if hot_strip_sections
-              and not keyword
-              and current_tag == '全部帖子'
-              and pagination.page == 1 %}
-
-            <section class="hot-strip">
-
-                {% for section in hot_strip_sections %}
-
-                    <div class="hot-strip-section hot-strip-{{ section.key }}">
-
-                        <div class="hot-strip-head">
-                            <h3>
-                                <span class="hot-strip-icon" aria-hidden="true">
-                                {%- if section.key == 'today' -%}
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
-                                {%- elif section.key == 'weekly_likes' -%}
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>
-                                {%- else -%}
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg>
-                                {%- endif -%}
-                                </span>
-                                {{ section.label }}
-                            </h3>
-                            {% if section.cards | length > 3 %}
-                                <a class="hot-strip-more"
-                                   href="/hot/{{ section.key }}">更多 →</a>
-                            {% endif %}
-                        </div>
-
-                        <div class="hot-strip-hint">{{ section.hint }}</div>
-
-                        {% if section.cards %}
-                            <ol class="hot-strip-list">
-                                {% for card in section.cards %}
-                                    <li>
-                                        <a class="hot-strip-row"
-                                           href="/post/{{ card.id }}?source=hot-{{ section.key }}">
-                                            <span class="hot-strip-rank">{{ loop.index }}</span>
-                                            <span class="hot-strip-row-title">{{ card.title }}</span>
-                                            <span class="hot-strip-row-metric">{{ card.hot_metric }}</span>
-                                        </a>
-                                    </li>
-                                {% endfor %}
-                            </ol>
-                        {% else %}
-                            <div class="hot-strip-empty">
-                                暂时没有内容，等你来贡献～
-                            </div>
-                        {% endif %}
-
-                    </div>
-
-                {% endfor %}
-
             </section>
+        {% else %}
+            <div class="top-bar compact-search">
+                {% include "partials/search_form.html" %}
+            </div>
 
+            {% if search_summary and (search_summary.keyword or current_tag != "全部帖子") %}
+                <div class="search-result-summary">
+                    <span class="search-summary-text">
+                        {% if search_summary.keyword %}
+                            在「{{ search_summary.scope_label }}」中找到
+                            <strong>“{{ search_summary.keyword }}”</strong>
+                        {% else %}
+                            正在浏览专题
+                        {% endif %}
+                        {% if search_summary.tag != '全部帖子' %}
+                            · 专题：<strong>{{ search_summary.tag }}</strong>
+                        {% endif %}
+                        · 共 <strong>{{ search_summary.total_posts }}</strong> 篇帖子
+                    </span>
+                    <a href="/" class="clear-search-link">{{ icon('x') }} 清除条件</a>
+                </div>
+            {% endif %}
         {% endif %}
 
+        {% if is_home_view and pinned_announcements %}
+            <section class="announcement-strip" aria-label="置顶公告">
+                <div class="announcement-strip-head">
+                    <span class="announcement-strip-title">{{ icon('megaphone') }} 置顶公告</span>
+                    <a href="/announcements" class="announcement-more-link">全部公告 {{ icon('arrow-right') }}</a>
+                </div>
+                <div class="announcement-strip-list">
+                    {% for item in pinned_announcements %}
+                        <a href="/announcement/{{ item.id }}" class="announcement-item">
+                            <span class="announcement-pin-dot" aria-hidden="true"></span>
+                            <span class="announcement-item-main">
+                                <strong>{{ item.title }}</strong>
+                                <small>{{ item.username }} · {{ item.created_at | relative_time }}</small>
+                            </span>
+                            {{ icon('arrow-right', 'announcement-arrow') }}
+                        </a>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
 
-        <!-- 当前分类 -->
         <div class="toolbar">
-            <div class="mobile-topic-picker">
-                <a class="mobile-topic-current" href="/">
+            <div class="toolbar-head">
+                <h2 class="toolbar-title">
                     {% if current_topic_meta %}
                         {{ current_topic_meta.label }}
-                    {% else %}
+                    {% elif current_tag != '全部帖子' %}
                         {{ current_tag }}
+                    {% elif keyword %}
+                            搜索结果
+                    {% else %}
+                        {% if sort_order == 'hot' %}热门讨论{% else %}全部帖子{% endif %}
                     {% endif %}
-                </a>
-                <button type="button"
-                        class="mobile-topic-toggle"
-                        aria-expanded="false"
-                        aria-haspopup="true"
-                        aria-label="切换帖子分类">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                </button>
-                <div class="mobile-topic-menu" hidden>
-                    <a href="/"{% if current_tag == '全部帖子' %} class="is-active"{% endif %}>全部帖子</a>
-                    {% for item in sidebar_nav_items %}
-                        <a href="{{ url_for('core.tag', tag_name=item.label) }}"{% if current_tag == item.label %} class="is-active"{% endif %}>{{ item.label }}</a>
+                    <span class="toolbar-count">共 {{ pagination.total_posts }} 篇</span>
+                </h2>
+
+                <div class="sort-tabs" role="tablist" aria-label="排序方式">
+                    {% for key, label in sort_options.items() %}
+                        <a class="sort-tab {% if sort_order == key %}active{% endif %}"
+                           role="tab"
+                           aria-selected="{{ 'true' if sort_order == key else 'false' }}"
+                           href="/?sort={{ key }}{% if keyword %}&keyword={{ keyword | urlencode }}&search_scope={{ search_scope }}{% endif %}{% if current_tag != '全部帖子' %}&tag={{ current_tag | urlencode }}{% endif %}">
+                            {% if key == 'latest' %}{{ icon('clock') }}{% else %}{{ icon('flame') }}{% endif %}
+                            {{ label }}
+                        </a>
                     {% endfor %}
                 </div>
             </div>
 
-            <span class="current-topic-pill">
-                {% if current_topic_meta %}
-                    {{ current_topic_meta.icon }} {{ current_topic_meta.label }}
-                {% else %}
-                    {{ current_tag }}
-                {% endif %}
-            </span>
-
-            <div class="sort-tabs">
-                {% for key, label in sort_options.items() %}
-                    <a class="sort-tab {% if sort_order == key %}active{% endif %}"
-                       href="/?sort={{ key }}{% if keyword %}&keyword={{ keyword | urlencode }}&search_scope={{ search_scope }}{% endif %}{% if current_tag != '全部帖子' %}&tag={{ current_tag | urlencode }}{% endif %}">
-                        {{ label }}
-                    </a>
+            <div class="filter-chips" aria-label="按专题筛选">
+                <a href="/{% if keyword %}?keyword={{ keyword | urlencode }}&search_scope={{ search_scope }}{% endif %}"
+                   class="filter-chip{% if current_tag == '全部帖子' and not request.args.get('tag') %} active{% endif %}">全部</a>
+                {% for item in sidebar_nav_items %}
+                    <a href="{{ url_for('core.tag', tag_name=item.label) }}{% if keyword %}?keyword={{ keyword | urlencode }}&search_scope={{ search_scope }}{% endif %}"
+                       class="filter-chip{% if request.args.get('tag') == item.label %} active{% endif %}">{{ item.label }}</a>
                 {% endfor %}
+                <a href="/?tag={{ '匿名树洞' | urlencode }}"
+                   class="filter-chip filter-chip-anon{% if request.args.get('tag') == '匿名树洞' %} active{% endif %}">
+                    {{ icon('leaf') }} 匿名树洞
+                </a>
             </div>
         </div>
 
         {% if topic_pinned_posts %}
             <section class="topic-pinned-box">
-                <h2>{{ current_tag }} · 专题置顶</h2>
-                <div class="topic-pinned-list">
+                <h2 class="section-heading">{{ icon('pin') }} {{ current_tag }} · 专题置顶</h2>
+                <div class="post-list topic-pinned-list">
                     {% for post in topic_pinned_posts %}
-                        <div class="forum-post pinned-post"
-                             onclick="location.href='/post/{{ post.id }}?source=topic-pin'">
-                            <img src="{{ avatar_url(post.avatar, post.username, post.user_id) }}"
-                                 class="post-avatar">
-                            <div class="post-center">
-                                <div class="forum-title">
-                                    <span class="pin-badge">置顶</span>
-                                    {{ post.title }}
-                                </div>
-                                <div class="forum-meta">
-                                    {{ post.username }} ｜ {{ post.created_at }}
-                                </div>
-                            </div>
-                            <div class="post-right">
-                                <span class="view-num">👀 {{ post.view_count }}</span>
-                                <span class="comment-num">💬 {{ post.comment_count }}</span>
-                                <span class="like-num">👍 {{ post.like_count }}</span>
-                            </div>
-                        </div>
+                        {{ post_card(post, 'topic-pin') }}
                     {% endfor %}
                 </div>
             </section>
         {% endif %}
 
-
-        <!-- flash 提示，例如登录成功、删除成功等 -->
         {% with messages = get_flashed_messages() %}
             {% if messages %}
                 {% for message in messages %}
-                    <div class="flash-message">
-                        {{ message }}
-                    </div>
+                    <div class="flash-message">{{ message }}</div>
                 {% endfor %}
             {% endif %}
         {% endwith %}
 
-
-        <!-- ================= 帖子列表（瀑布流） =================
-             post-list--masonry：用 CSS multi-column 实现瀑布流；
-             卡片内部从「左中右三栏」改成「上下竖排」：
-                 封面图 → 标题 → 摘要 → tag/badge → 底部行（作者 + 数字 + 删除）
-             单独抽出 .forum-card class 是为了不影响 follow_list / hot_section
-             里的 .forum-post（那两处仍然是单列横排）。 -->
-        <section class="post-list post-list--masonry">
-
+        <section class="post-list" aria-label="帖子列表">
             {% if posts %}
-
                 {% for post in posts %}
-
-                    <!--
-                        整张卡可点击进入帖子详情。
-                        内部的头像、用户名、删除按钮需要 stopPropagation，
-                        防止点击它们时也触发卡片跳转。
-                    -->
-                    <article class="forum-card{% if not post.images %} forum-card--text{% endif %}{% if post.is_anonymous %} forum-card--anon{% endif %}"
-                             onclick="location.href='/post/{{ post.id }}?source=list'">
-
-                        {% if post.is_anonymous %}
-                            <span class="forum-card-anon-badge">
-                                🌳 匿名{% if post._show_real_identity %} · 仅自己可见{% endif %}
-                            </span>
-                        {% endif %}
-
-                        {% if post.images %}
-                            <div class="forum-card-cover">
-                                <img src="{{ url_for('static', filename=post.images[0]) }}"
-                                     alt="帖子封面"
-                                     loading="lazy">
-                                {% if post.images | length > 1 %}
-                                    <span class="forum-card-image-count">
-                                        🖼 {{ post.images | length }}
-                                    </span>
-                                {% endif %}
-                            </div>
-                        {% endif %}
-
-                        <div class="forum-card-body">
-
-                            <h3 class="forum-card-title">{{ post.title }}</h3>
-
-                            {% if post.excerpt %}
-                                <p class="forum-card-excerpt">{{ post.excerpt }}</p>
-                            {% endif %}
-
-                            <div class="forum-card-badges">
-                                {% for badge in post.tag_badges %}
-                                    <span class="topic-chip topic-{{ badge.key }}">
-                                        {{ badge.icon }} {{ badge.label }}
-                                    </span>
-                                {% endfor %}
-
-                                {% if post.has_attachment %}
-                                    <span class="post-feature-badge" title="{{ post.attachment_filename }}">
-                                        📎 文件
-                                    </span>
-                                {% endif %}
-
-                                {% if post.has_poll %}
-                                    <span class="post-feature-badge">
-                                        📊 投票
-                                    </span>
-                                {% endif %}
-                            </div>
-
-                            <div class="forum-card-footer">
-
-                                {# 匿名贴：作者位不可点；本人/管理员视图保留链接 #}
-                                {% if post.user_id %}
-                                    <a class="forum-card-author"
-                                       href="/user/{{ post.user_id }}"
-                                       onclick="event.stopPropagation();">
-                                        <img src="{{ avatar_url(post.avatar, post.username, post.user_id) }}"
-                                             class="forum-card-avatar"
-                                             alt="">
-                                        <span class="forum-card-username">{{ post.username }}</span>
-                                    </a>
-                                {% else %}
-                                    <span class="forum-card-author is-anon">
-                                        <img src="{{ avatar_url('', post.username, 'anon-' ~ post.id) }}"
-                                             class="forum-card-avatar"
-                                             alt="">
-                                        <span class="forum-card-username">{{ post.username }}</span>
-                                    </span>
-                                {% endif %}
-
-                                <div class="forum-card-metrics">
-                                    <span title="浏览">👀 {{ post.view_count }}</span>
-                                    <span title="评论">💬 {{ post.comment_count }}</span>
-                                    <span title="点赞">👍 {{ post.like_count }}</span>
-                                </div>
-
-                            </div>
-
-                            {# 匿名贴的删除按钮：作者本人 / 管理员可删；
-                               注意此时 post.user_id 已被 mask 成 None，所以用 _show_real_identity 判断 #}
-                            {% if current_user_admin
-                                  or (post.user_id and session.get('user_id') == post.user_id)
-                                  or (post.is_anonymous and post._show_real_identity) %}
-                                <form method="POST"
-                                      action="/post/{{ post.id }}/delete"
-                                      class="forum-card-delete"
-                                      onclick="event.stopPropagation();"
-                                      onsubmit="return confirm('确定删除这篇帖子吗？');">
-                                    {{ csrf_field() }}
-                                    <button type="submit" class="delete-btn">删除</button>
-                                </form>
-                            {% endif %}
-
-                        </div>
-
-                    </article>
-
+                    {% set can_delete = current_user_admin
+                        or (post.user_id and session.get('user_id') == post.user_id)
+                        or (post.is_anonymous and post._show_real_identity) %}
+                    {{ post_card(post, 'list', can_delete=can_delete) }}
                 {% endfor %}
-
             {% else %}
-
-                <div class="empty-box">
-                    还没有帖子，快来发布第一个帖子吧！
+                <div class="empty-box empty-box--home">
+                    <span class="empty-box-icon">{{ icon('inbox') }}</span>
+                    <strong>还没有符合条件的帖子</strong>
+                    <p>{% if keyword or current_tag != '全部帖子' %}换个关键词或清除筛选条件再试试。{% else %}快来发布第一个帖子吧！{% endif %}</p>
+                    <div class="empty-box-actions">
+                        {% if keyword or current_tag != '全部帖子' %}
+                            <a href="/" class="small-btn">查看全部帖子</a>
+                        {% endif %}
+                        <a href="{{ '/new' if session.get('user_id') else '/login' }}" class="small-btn small-btn-primary">{{ icon('plus') }} 发布帖子</a>
+                    </div>
                 </div>
-
             {% endif %}
-
         </section>
 
         {% if pagination and pagination.total_pages > 1 %}
-            <nav class="pagination-bar">
+            <nav class="pagination-bar" aria-label="帖子分页">
                 {% if pagination.has_prev %}
-                   <a class="page-link"
+                    <a class="page-link"
                        href="/?page={{ pagination.prev_page }}&sort={{ sort_order }}{% if keyword %}&keyword={{ keyword | urlencode }}&search_scope={{ search_scope }}{% endif %}{% if current_tag != '全部帖子' %}&tag={{ current_tag | urlencode }}{% endif %}">
-                        上一页
+                        {{ icon('arrow-left') }} 上一页
                     </a>
                 {% else %}
-                    <span class="page-link disabled">上一页</span>
+                    <span class="page-link disabled">{{ icon('arrow-left') }} 上一页</span>
                 {% endif %}
 
-                <span class="page-status">
-                    第 {{ pagination.page }} / {{ pagination.total_pages }} 页
-                    · 共 {{ pagination.total_posts }} 篇
-                </span>
+                <span class="page-status">第 {{ pagination.page }} / {{ pagination.total_pages }} 页 · 共 {{ pagination.total_posts }} 篇</span>
 
                 {% if pagination.has_next %}
-                   <a class="page-link"
+                    <a class="page-link"
                        href="/?page={{ pagination.next_page }}&sort={{ sort_order }}{% if keyword %}&keyword={{ keyword | urlencode }}&search_scope={{ search_scope }}{% endif %}{% if current_tag != '全部帖子' %}&tag={{ current_tag | urlencode }}{% endif %}">
-                        下一页
+                        下一页 {{ icon('arrow-right') }}
                     </a>
                 {% else %}
-                    <span class="page-link disabled">下一页</span>
+                    <span class="page-link disabled">下一页 {{ icon('arrow-right') }}</span>
                 {% endif %}
             </nav>
         {% endif %}
-{% endblock %}
+    </div>
 
-{% block page_scripts %}
+    {% if has_rail %}
+        <aside class="home-rail" aria-label="热门讨论">
+            <section class="rail-card">
+                <div class="rail-card-head">
+                    <h2>{{ icon('flame') }} 热门讨论</h2>
+                    <span class="rail-card-sub">根据近期互动实时统计</span>
+                </div>
+
+                {% for section in hot_sections %}
+                    {% set section_icon = 'flame' if section.key == 'today' else ('heart' if section.key == 'weekly_likes' else 'sparkles') %}
+                    <div class="rail-hot-section">
+                        <div class="rail-hot-head">
+                            <h3>{{ icon(section_icon) }} {{ section.label }}</h3>
+                            {% if section.cards | length > 3 %}
+                                <a class="rail-hot-more" href="/hot/{{ section.key }}">更多 {{ icon('arrow-right') }}</a>
+                            {% endif %}
+                        </div>
+                        <p class="rail-hot-hint">{{ section.hint }}</p>
+                        <ol class="rail-hot-list">
+                            {% for card in section.cards %}
+                                <li>
+                                    <a class="rail-hot-row" href="/post/{{ card.id }}?source=hot-{{ section.key }}">
+                                        <span class="rail-hot-rank{% if loop.index <= 3 %} is-top{% endif %}">{{ loop.index }}</span>
+                                        <span class="rail-hot-title" title="{{ card.title }}">{{ card.title }}</span>
+                                        <span class="rail-hot-metric">
+                                            {% if section.key == 'today' %}{{ card.comment_count }} 评论
+                                            {% elif section.key == 'weekly_likes' %}{{ card.like_count }} 赞
+                                            {% else %}{{ card.hot_metric }}{% endif %}
+                                        </span>
+                                    </a>
+                                </li>
+                            {% endfor %}
+                        </ol>
+                    </div>
+                {% endfor %}
+            </section>
+        </aside>
+    {% endif %}
 </div>
 {% endblock %}

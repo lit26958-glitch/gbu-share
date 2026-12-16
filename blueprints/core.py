@@ -17,7 +17,11 @@ from flask import Blueprint, Response, flash, redirect, render_template, request
 import database as db
 
 from app_utils.anonymity import is_anonymous_post, mask_post_for_view
-from app_utils.avatars import normalize_avatar_path, render_auto_avatar_svg
+from app_utils.avatars import (
+    get_user_avatar_path,
+    normalize_avatar_path,
+    render_auto_avatar_svg,
+)
 from app_utils.constants import (
     DEFAULT_POST_TAG,
     POST_SORT_OPTIONS,

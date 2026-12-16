@@ -1,6 +1,7 @@
+{% from "partials/icons.html" import icon %}
 <a href="/notifications"
    class="small-btn notification-btn">
-    通知
+    {{ icon('bell') }}<span>通知</span>
     {% if unread_notification_count %}
         <span class="notification-dot">{{ unread_notification_count }}</span>
     {% endif %}
@@ -9,7 +10,7 @@
 {% if current_user_admin_global %}
     <a href="/admin/notifications"
        class="small-btn notification-btn admin-notification-btn">
-        管理通知
+        {{ icon('shield') }}<span>管理通知</span>
         {% if pending_report_count %}
             <span class="notification-dot">{{ pending_report_count }}</span>
         {% endif %}

@@ -1,16 +1,8 @@
-{#
-    侧栏「返回首页」固定按钮。
-
-    用法：在每个非首页模板的左侧栏，紧跟在用户卡片之后、
-    「发布帖子 / 登录后发布」按钮之前 include 本文件。
-
-    设计目标：无论用户当前在哪里、referrer 是否丢失，
-    都能一键回到首页。视觉上用 .sidebar-home-btn（中性灰），
-    刻意区别于青蓝色的 .publish-btn 主操作按钮，避免抢戏。
-#}
+{% from "partials/icons.html" import icon %}
+{# 侧栏「返回首页」：有侧栏的非首页页面统一入口，目标永远是 /。 #}
 <a href="{{ url_for('core.index') }}"
    class="sidebar-home-btn"
-   title="无论在哪个页面，都可以一键回到首页">
-    <span class="sidebar-home-icon">🏠</span>
+   title="返回首页">
+    {{ icon('home', 'sidebar-home-icon') }}
     <span class="sidebar-home-text">返回首页</span>
 </a>

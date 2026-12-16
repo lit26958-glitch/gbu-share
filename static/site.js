@@ -22,30 +22,8 @@
 })();
 
 (function () {
-    const animatedSelector = [
-        ".left-panel",
-        ".top-bar",
-        ".notice-box",
-        ".recommend-box",
-        ".recommend-item",
-        ".toolbar",
-        ".forum-post",
-        ".forum-card",
-        ".detail-card",
-        ".comment-section",
-        ".comment-item",
-        ".reply-item",
-        ".profile-card",
-        ".announcement-card",
-        ".form-card",
-        ".auth-card",
-        ".pagination-bar",
-        ".empty-box",
-        ".admin-stat-card",
-        ".admin-panel",
-        ".admin-report-card",
-        ".notification-item"
-    ].join(",");
+    const SUN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
+    const MOON_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>';
 
     function ensureThemeToggleButton() {
         if (document.querySelector(".theme-toggle-btn")) {
@@ -60,7 +38,7 @@
         function syncIcon() {
             const isDark = document.documentElement.getAttribute("data-theme") === "dark";
             // 当前是暗色 -> 按钮显示太阳（点了变亮）；亮色 -> 显示月亮
-            button.textContent = isDark ? "☀" : "☾";
+            button.innerHTML = isDark ? SUN_ICON : MOON_ICON;
             button.title = isDark ? "切换到亮色模式" : "切换到暗色模式";
         }
 
@@ -103,185 +81,92 @@
         syncButton();
     }
 
-    function markMotionReady() {
-        document.documentElement.classList.add("js-motion");
-        requestAnimationFrame(function () {
-            document.body.classList.add("page-ready");
-        });
-    }
+    // ---- 侧栏：桌面折叠 + 移动端抽屉 ----
+    function setupSidebar() {
+        const root = document.documentElement;
+        const collapseToggle = document.querySelector("[data-sidebar-toggle]");
+        const mobileToggle = document.querySelector(".mobile-menu-toggle");
+        const scrim = document.querySelector(".sidebar-scrim");
+        const closeButtons = document.querySelectorAll("[data-sidebar-close]");
 
-    function ensureCyberBackdrop() {
-        if (document.querySelector(".cyber-backdrop")) {
-            return;
-        }
-
-        const backdrop = document.createElement("div");
-        backdrop.className = "cyber-backdrop";
-        backdrop.setAttribute("aria-hidden", "true");
-
-        const nodePositions = [
-            [8, 16, 0],
-            [18, 62, 2],
-            [29, 28, 4],
-            [42, 72, 1],
-            [55, 18, 3],
-            [66, 54, 5],
-            [76, 30, 2],
-            [86, 68, 4],
-            [92, 20, 1],
-            [12, 82, 3],
-            [48, 42, 0],
-            [72, 86, 5]
-        ];
-
-        backdrop.innerHTML = `
-            <div class="cyber-aurora"></div>
-            <div class="cyber-grid"></div>
-            <div class="cyber-scan"></div>
-            <div class="cyber-campus">
-                <span></span><span></span><span></span><span></span><span></span>
-            </div>
-            <div class="cyber-nodes"></div>
-        `;
-
-        const nodes = backdrop.querySelector(".cyber-nodes");
-        nodePositions.forEach(function (position, index) {
-            const node = document.createElement("i");
-            node.className = "cyber-node";
-            node.style.setProperty("--x", position[0] + "vw");
-            node.style.setProperty("--y", position[1] + "vh");
-            node.style.setProperty("--delay", position[2] + "s");
-            node.style.setProperty("--size", 8 + (index % 4) * 3 + "px");
-            nodes.appendChild(node);
-        });
-
-        document.body.prepend(backdrop);
-    }
-
-    function enhanceButtons() {
-        const primarySelectors = [
-            ".publish-btn",
-            ".action-btn",
-            ".follow-btn",
-            ".search-form button",
-            ".form-card button[type='submit']",
-            ".auth-card button[type='submit']",
-            ".comment-form button[type='submit']",
-            ".reply-form button[type='submit']",
-            ".signature-form button[type='submit']",
-            ".media-upload-form button[type='submit']"
-        ].join(",");
-
-        document.querySelectorAll(primarySelectors).forEach(function (button) {
-            button.classList.add("btn-primary");
-        });
-
-        document.querySelectorAll(".small-btn, .back-btn, .page-link, .inline-file-picker").forEach(function (button) {
-            button.classList.add("btn-secondary");
-        });
-
-        document.querySelectorAll(".delete-btn").forEach(function (button) {
-            button.classList.add("btn-danger");
-        });
-
-        document.querySelectorAll("button, .publish-btn, .action-btn, .follow-btn, .small-btn, .page-link").forEach(function (item) {
-            item.addEventListener("pointerdown", function () {
-                item.classList.add("is-pressing");
-            });
-
-            ["pointerup", "pointercancel", "mouseleave", "blur"].forEach(function (eventName) {
-                item.addEventListener(eventName, function () {
-                    item.classList.remove("is-pressing");
-                });
-            });
-        });
-    }
-
-    function enhancePanelsAndStats() {
-        document.querySelectorAll([
-            ".user-card",
-            ".notice-box",
-            ".recommend-item",
-            ".forum-post",
-            ".detail-card",
-            ".comment-section",
-            ".comment-item",
-            ".reply-item",
-            ".profile-card",
-            ".announcement-card",
-            ".form-card",
-            ".auth-card",
-            ".poll-box",
-            ".attachment-box",
-            ".admin-stat-card",
-            ".admin-panel",
-            ".admin-report-card"
-        ].join(",")).forEach(function (panel) {
-            panel.classList.add("glass-panel");
-        });
-
-        document.querySelectorAll(".view-num, .comment-num, .like-num, .post-right span:not(.tag), .profile-stats a, .profile-stats > span, .page-status").forEach(function (stat) {
-            stat.classList.add("stat-pill");
-        });
-    }
-
-    function setActiveNavigation() {
-        const currentPath = decodeURIComponent(window.location.pathname);
-        const currentSearch = new URLSearchParams(window.location.search);
-        const currentTag = currentSearch.get("tag");
-
-        document.querySelectorAll(".side-nav a").forEach(function (link) {
-            const linkUrl = new URL(link.href, window.location.origin);
-            const linkPath = decodeURIComponent(linkUrl.pathname);
-            let active = false;
-
-            if (currentPath === "/" && linkPath === "/" && !currentTag) {
-                active = true;
-            } else if (currentPath === "/announcements" && linkPath === "/announcements") {
-                active = true;
-            } else if (linkPath.startsWith("/tag/")) {
-                const linkTag = decodeURIComponent(linkPath.replace("/tag/", ""));
-                active = currentTag === linkTag || currentPath === linkPath;
-            } else {
-                active = currentPath === linkPath && linkPath !== "/";
+        function syncCollapseButton() {
+            if (!collapseToggle) {
+                return;
             }
-
-            link.classList.toggle("active-nav", active);
-        });
-    }
-
-    function setupScrollAnimations() {
-        const elements = Array.from(document.querySelectorAll(animatedSelector));
-
-        elements.forEach(function (element, index) {
-            element.classList.add("animate-on-scroll");
-            element.style.setProperty("--motion-index", String(Math.min(index, 12)));
-        });
-
-        if (!("IntersectionObserver" in window)) {
-            elements.forEach(function (element) {
-                element.classList.add("is-visible");
-            });
-            return;
+            const collapsed = root.classList.contains("sidebar-collapsed");
+            const label = collapsed ? "展开侧边栏" : "折叠侧边栏";
+            collapseToggle.setAttribute("aria-expanded", String(!collapsed));
+            collapseToggle.setAttribute("aria-label", label);
+            collapseToggle.setAttribute("title", label);
         }
 
-        const observer = new IntersectionObserver(function (entries) {
-            entries.forEach(function (entry) {
-                if (entry.isIntersecting) {
-                    entry.target.classList.add("is-visible");
-                    window.setTimeout(function () {
-                        entry.target.classList.add("motion-complete");
-                    }, 760);
-                    observer.unobserve(entry.target);
+        if (collapseToggle) {
+            try {
+                if (window.localStorage.getItem("sidebar-collapsed") === "1") {
+                    root.classList.add("sidebar-collapsed");
+                }
+            } catch (_) { /* ignore */ }
+            syncCollapseButton();
+
+            collapseToggle.addEventListener("click", function () {
+                root.classList.toggle("sidebar-collapsed");
+                try {
+                    window.localStorage.setItem(
+                        "sidebar-collapsed",
+                        root.classList.contains("sidebar-collapsed") ? "1" : "0"
+                    );
+                } catch (_) { /* ignore */ }
+                syncCollapseButton();
+            });
+        }
+
+        function openDrawer() {
+            root.classList.add("sidebar-open");
+            document.body.classList.add("drawer-open");
+            if (mobileToggle) {
+                mobileToggle.setAttribute("aria-expanded", "true");
+            }
+        }
+
+        function closeDrawer() {
+            root.classList.remove("sidebar-open");
+            document.body.classList.remove("drawer-open");
+            if (mobileToggle) {
+                mobileToggle.setAttribute("aria-expanded", "false");
+            }
+        }
+
+        if (mobileToggle) {
+            mobileToggle.addEventListener("click", function (event) {
+                event.stopPropagation();
+                if (root.classList.contains("sidebar-open")) {
+                    closeDrawer();
+                } else {
+                    openDrawer();
                 }
             });
-        }, {
-            rootMargin: "0px 0px -8% 0px",
-            threshold: 0.08
+        }
+
+        if (scrim) {
+            scrim.addEventListener("click", closeDrawer);
+        }
+
+        closeButtons.forEach(function (button) {
+            button.addEventListener("click", closeDrawer);
         });
 
-        elements.forEach(function (element) {
-            observer.observe(element);
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape") {
+                closeDrawer();
+            }
+        });
+
+        document.querySelectorAll(".left-panel a").forEach(function (link) {
+            link.addEventListener("click", function () {
+                if (window.matchMedia("(max-width: 900px)").matches) {
+                    closeDrawer();
+                }
+            });
         });
     }
 
@@ -585,8 +470,6 @@
         });
 
         bindImagePreviews();
-        enhancePanelsAndStats();
-        enhanceButtons();
         requestAnimationFrame(function () {
             window.scrollTo({ top: scrollY });
         });
@@ -1299,12 +1182,7 @@
     };
 
     document.addEventListener("DOMContentLoaded", function () {
-        ensureCyberBackdrop();
-        markMotionReady();
-        enhanceButtons();
-        enhancePanelsAndStats();
-        setActiveNavigation();
-        setupScrollAnimations();
+        setupSidebar();
         promoteFlashMessages();
         enhanceAdvancedSearch();
         setupMobileTopicPicker();

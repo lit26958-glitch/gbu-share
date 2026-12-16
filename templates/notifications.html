@@ -74,7 +74,7 @@
                                     <details class="notification-group-details">
                                         <summary>展开 {{ entry.count }} 条</summary>
                                         <ul class="notification-group-items">
-                                            {% for sub in entry.items %}
+                                            {% for sub in entry['items'] %}
                                                 <li>
                                                     <a href="{{ url_for('users.open_notification', notif_id=sub.id) }}">
                                                         {{ sub.message }}
@@ -135,6 +135,4 @@
         {% endif %}
 {% endblock %}
 
-{% block page_scripts %}
-</div>
-{% endblock %}
+{% block page_scripts %}{% endblock %}

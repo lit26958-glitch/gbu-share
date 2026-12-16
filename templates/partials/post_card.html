@@ -1,0 +1,121 @@
+{% from "partials/icons.html" import icon %}
+{# 帖子列表行卡片（首页 / 专题分类 / 热门榜 / 个人主页复用）
+   参数：
+   - post: 帖子字典（首页/热门/个人主页字段略有差异，缺省字段自动跳过）
+   - source: 详情页浏览量来源标记（list / profile / hot-<key> / topic-pin）
+   - rank: 热门榜序号（可选）
+   - can_delete: 是否渲染删除按钮（首页的作者本人 / 管理员）
+   - profile_mode / profile_owner: 个人主页里的「主页置顶」开关 #}
+{% macro post_card(post, source='list', rank=none, can_delete=false, profile_mode=false, profile_owner=false) %}
+<article class="forum-card{% if post.images %} forum-card--media{% endif %}{% if post.is_anonymous %} forum-card--anon{% endif %}"
+         onclick="location.href='/post/{{ post.id }}?source={{ source }}'">
+
+    {% if rank %}
+        <span class="forum-card-rank{% if rank <= 3 %} is-top{% endif %}" aria-label="第 {{ rank }} 名">{{ rank }}</span>
+    {% endif %}
+
+    {% if post.images %}
+        <div class="forum-card-thumb">
+            <img src="{{ url_for('static', filename=post.images[0]) }}"
+                 alt="帖子配图"
+                 loading="lazy">
+            {% if post.images | length > 1 %}
+                <span class="forum-card-image-count">+{{ post.images | length - 1 }}</span>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <div class="forum-card-body">
+        <div class="forum-card-badges">
+            {% if post.is_anonymous %}
+                <span class="forum-card-anon-badge">
+                    {{ icon('leaf') }} 匿名树洞{% if post._show_real_identity %} · 仅自己可见{% endif %}
+                </span>
+            {% endif %}
+            {% if post.profile_pinned %}
+                <span class="forum-card-pin-badge">{{ icon('pin') }} 个人置顶</span>
+            {% endif %}
+            {% for badge in post.tag_badges %}
+                <span class="topic-chip topic-{{ badge.key }}">
+                    {{ badge.icon }} {{ badge.label }}
+                </span>
+            {% endfor %}
+            {% if post.has_attachment %}
+                <span class="post-feature-badge" title="{{ post.attachment_filename }}">{{ icon('paperclip') }} 文件</span>
+            {% endif %}
+            {% if post.has_poll %}
+                <span class="post-feature-badge">{{ icon('bar-chart') }} 投票</span>
+            {% endif %}
+        </div>
+
+        <h3 class="forum-card-title">{{ post.title }}</h3>
+
+        {% if post.excerpt %}
+            <p class="forum-card-excerpt">{{ post.excerpt }}</p>
+        {% endif %}
+
+        <div class="forum-card-footer">
+            {% if post.user_id %}
+                <a class="forum-card-author"
+                   href="/user/{{ post.user_id }}"
+                   onclick="event.stopPropagation();">
+                    <img src="{{ avatar_url(post.avatar, post.username, post.user_id) }}"
+                         class="forum-card-avatar"
+                         alt="">
+                    <span class="forum-card-username">{{ post.username }}</span>
+                </a>
+            {% else %}
+                <span class="forum-card-author is-anon">
+                    <img src="{{ avatar_url(post.avatar, post.username, 'anon-' ~ post.id) }}"
+                         class="forum-card-avatar"
+                         alt="">
+                    <span class="forum-card-username">{{ post.username }}</span>
+                </span>
+            {% endif %}
+            <span class="forum-card-time" title="{{ post.created_at }}">
+                <time datetime="{{ post.created_at }}">{{ post.created_at | relative_time }}</time>
+            </span>
+        </div>
+    </div>
+
+    <div class="forum-card-side">
+        <div class="forum-card-metrics">
+            <span class="metric" title="浏览 {{ post.view_count }}">
+                {{ icon('eye') }}<span>{{ post.view_count }}</span>
+            </span>
+            <span class="metric" title="评论 {{ post.comment_count }}">
+                {{ icon('message-square') }}<span>{{ post.comment_count }}</span>
+            </span>
+            <span class="metric" title="点赞 {{ post.like_count }}">
+                {{ icon('heart') }}<span>{{ post.like_count }}</span>
+            </span>
+        </div>
+
+        {% if profile_mode and profile_owner %}
+            <form method="POST"
+                  action="/post/{{ post.id }}/profile-pin"
+                  class="forum-card-inline-form"
+                  onclick="event.stopPropagation();">
+                {{ csrf_field() }}
+                <input type="hidden" name="pinned" value="{% if post.profile_pinned %}0{% else %}1{% endif %}">
+                <button type="submit" class="text-action-btn">
+                    {{ icon('pin') }} {% if post.profile_pinned %}取消置顶{% else %}主页置顶{% endif %}
+                </button>
+            </form>
+        {% endif %}
+
+        {% if can_delete %}
+            <form method="POST"
+                  action="/post/{{ post.id }}/delete"
+                  class="forum-card-inline-form"
+                  onclick="event.stopPropagation();"
+                  onsubmit="return confirm('确定删除这篇帖子吗？');">
+                {{ csrf_field() }}
+                <button type="submit" class="text-action-btn text-action-danger">
+                    {{ icon('trash') }} 删除
+                </button>
+            </form>
+        {% endif %}
+    </div>
+</article>
+{% endmacro %}

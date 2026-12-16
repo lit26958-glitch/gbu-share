@@ -1,10 +1,79 @@
+{% from "partials/icons.html" import icon %}
+{# 左侧导航：发现 / 校园空间 / 专题分类 / 管理（仅管理员）。
+   路由沿用现有 /、/?sort=、/announcements、/tree-hole、/tag/<专题>。 #}
 <nav class="side-nav" aria-label="论坛导航">
-    <a href="/" class="topic-nav-link topic-all{% if request.path == '/' and not request.args.get('tag') %} active-nav{% endif %}"><span class="topic-icon">💬</span>全部主题</a>
-    <div class="side-nav-heading"><span class="topic-icon">▦</span>标签</div>
-    <a href="/announcements" class="topic-nav-link topic-announcement{% if request.path.startswith('/announcement') %} active-nav{% endif %}"><span class="topic-icon">📢</span>站内公告</a>
-    <a href="/tree-hole" class="topic-nav-link topic-anon{% if request.path.startswith('/tree-hole') %} active-nav{% endif %}"><span class="topic-icon">🌳</span>匿名树洞</a>
-    {% for item in sidebar_nav_items %}
-        <a href="{{ url_for('core.tag', tag_name=item.label) }}"
-           class="topic-nav-link topic-{{ item.key }}{% if request.args.get('tag') == item.label %} active-nav{% endif %}"><span class="topic-icon">{{ item.icon }}</span>{{ item.label }}</a>
-    {% endfor %}
+    <div class="side-nav-group">
+        <p class="side-nav-heading">发现</p>
+        <a href="{{ url_for('core.index') }}"
+           class="topic-nav-link{% if request.path == '/' and not request.args.get('tag') and not request.args.get('sort') and not request.args.get('keyword') %} active-nav{% endif %}"
+           title="全部帖子">
+            {{ icon('grid', 'nav-icon') }}
+            <span class="nav-label">全部帖子</span>
+        </a>
+        <a href="{{ url_for('core.index', sort='latest') }}"
+           class="topic-nav-link{% if request.path == '/' and request.args.get('sort') == 'latest' and not request.args.get('tag') and not request.args.get('keyword') %} active-nav{% endif %}"
+           title="最新发布">
+            {{ icon('clock', 'nav-icon') }}
+            <span class="nav-label">最新发布</span>
+        </a>
+        <a href="{{ url_for('core.index', sort='hot') }}"
+           class="topic-nav-link{% if request.path == '/' and request.args.get('sort') == 'hot' and not request.args.get('tag') and not request.args.get('keyword') %} active-nav{% endif %}"
+           title="热门讨论">
+            {{ icon('flame', 'nav-icon') }}
+            <span class="nav-label">热门讨论</span>
+        </a>
+    </div>
+
+    <div class="side-nav-group">
+        <p class="side-nav-heading">校园空间</p>
+        <a href="/announcements"
+           class="topic-nav-link topic-announcement{% if request.path.startswith('/announcement') %} active-nav{% endif %}"
+           title="站内公告">
+            {{ icon('megaphone', 'nav-icon') }}
+            <span class="nav-label">站内公告</span>
+        </a>
+        <a href="/tree-hole"
+           class="topic-nav-link topic-anon{% if request.path.startswith('/tree-hole') %} active-nav{% endif %}"
+           title="匿名树洞">
+            {{ icon('leaf', 'nav-icon') }}
+            <span class="nav-label">匿名树洞</span>
+        </a>
+    </div>
+
+    <div class="side-nav-group">
+        <p class="side-nav-heading">专题分类</p>
+        {% set topic_icon_map = {
+            'career': 'briefcase', 'help': 'help', 'life': 'school', 'course': 'book',
+            'tech': 'cpu', 'news': 'calendar', 'market': 'tag', 'sports': 'trophy',
+            'lost': 'map-pin', 'game': 'gamepad', 'culture': 'music', 'files': 'folder',
+            'feedback': 'message-circle'
+        } %}
+        {% for item in sidebar_nav_items %}
+            <a href="{{ url_for('core.tag', tag_name=item.label) }}"
+               class="topic-nav-link topic-{{ item.key }}{% if request.args.get('tag') == item.label %} active-nav{% endif %}"
+               title="{{ item.label }}">
+                {{ icon(topic_icon_map.get(item.key, 'tag'), 'nav-icon') }}
+                <span class="nav-label">{{ item.label }}</span>
+            </a>
+        {% endfor %}
+    </div>
+
+    {% if current_user_admin_global %}
+    <div class="side-nav-group">
+        <p class="side-nav-heading">管理</p>
+        <a href="/admin" class="topic-nav-link{% if request.path == '/admin' %} active-nav{% endif %}" title="管理后台">
+            {{ icon('shield', 'nav-icon') }}
+            <span class="nav-label">管理后台</span>
+        </a>
+        <a href="/admin/notifications" class="topic-nav-link{% if request.path == '/admin/notifications' %} active-nav{% endif %}" title="管理通知">
+            {{ icon('bell', 'nav-icon') }}
+            <span class="nav-label">管理通知</span>
+            {% if pending_report_count %}<span class="nav-count">{{ pending_report_count }}</span>{% endif %}
+        </a>
+        <a href="/announcement/new" class="topic-nav-link{% if request.path == '/announcement/new' %} active-nav{% endif %}" title="发布公告">
+            {{ icon('megaphone', 'nav-icon') }}
+            <span class="nav-label">发布公告</span>
+        </a>
+    </div>
+    {% endif %}
 </nav>

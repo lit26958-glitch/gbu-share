@@ -1,62 +1,86 @@
 {% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
 
 {% block page %}
 <header class="mobile-appbar">
-    <div class="mobile-appbar-brand">
-        <span class="mobile-appbar-title">GBU Share</span>
-        <span class="mobile-appbar-sub">大湾区大学</span>
-    </div>
-    <button type="button" class="mobile-theme-toggle" aria-label="Switch color theme"
+    <button type="button" class="mobile-menu-toggle" aria-label="打开导航菜单" aria-controls="site-sidebar" aria-expanded="false">
+        {{ icon('menu') }}
+    </button>
+    <a href="{{ url_for('core.index') }}" class="mobile-appbar-brand">
+        <span class="brand-mark" aria-hidden="true">G</span>
+        <span class="mobile-appbar-brand-text">
+            <span class="mobile-appbar-title">GBU Share</span>
+            <span class="mobile-appbar-sub">大湾区大学</span>
+        </span>
+    </a>
+    <button type="button" class="mobile-theme-toggle" aria-label="切换深色 / 浅色模式"
             onclick="var control=document.querySelector('.theme-toggle-btn'); if (control) { control.click(); }">
-        <span aria-hidden="true">◐</span>
+        <span class="theme-icon theme-icon-moon">{{ icon('moon') }}</span>
+        <span class="theme-icon theme-icon-sun">{{ icon('sun') }}</span>
     </button>
 </header>
 
+<div class="sidebar-scrim" data-sidebar-close aria-hidden="true"></div>
+
 <div class="forum-layout">
-    <aside class="left-panel">
-        <div class="desktop-sidebar-brand" aria-label="GBU Share">
-            <span>GBU Share</span>
-            <small>&#22823;&#28286;&#21306;&#22823;&#23398;</small>
+    <aside class="left-panel" id="site-sidebar" aria-label="站点导航">
+        <div class="sidebar-top">
+            <a href="{{ url_for('core.index') }}" class="desktop-sidebar-brand" title="GBU Share 首页">
+                <span class="brand-mark" aria-hidden="true">G</span>
+                <span class="sidebar-brand-text">
+                    <strong>GBU Share</strong>
+                    <small>大湾区大学 · 校园社区</small>
+                </span>
+            </a>
+            <button type="button" class="sidebar-collapse-btn" data-sidebar-toggle aria-label="折叠侧边栏" aria-expanded="true" title="折叠侧边栏">
+                {{ icon('panel-left') }}
+            </button>
+            <button type="button" class="sidebar-close-btn" data-sidebar-close aria-label="关闭导航菜单">
+                {{ icon('x') }}
+            </button>
         </div>
+
         {% include "partials/user_card.html" %}
 
         {% if request.path != '/' %}
             {% include "partials/sidebar_home_link.html" %}
         {% endif %}
 
-        {% if session.get('user_id') %}
-            <a href="/new" class="publish-btn">发布帖子</a>
-        {% else %}
-            <a href="/login" class="publish-btn">登录后发布</a>
-        {% endif %}
+        <a href="{{ '/new' if session.get('user_id') else '/login' }}" class="publish-btn" title="{{ '发布帖子' if session.get('user_id') else '登录后发布' }}">
+            {{ icon('plus') }}
+            <span class="publish-btn-label">{{ '发布帖子' if session.get('user_id') else '登录后发布' }}</span>
+        </a>
 
         {% include "partials/sidebar_nav.html" %}
     </aside>
 
     <main class="forum-main">
-        {% block forum_content %}{% endblock %}
+        <div class="page-content {% block content_class %}{% endblock %}">
+            {% block forum_content %}{% endblock %}
+        </div>
     </main>
 </div>
 
 <nav class="mobile-core-nav" aria-label="移动端核心导航">
     <a href="/" class="mobile-core-nav-item{% if request.path == '/' %} active{% endif %}">
-        <svg class="mobile-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+        {{ icon('home') }}
         <small>首页</small>
     </a>
     <a href="/tree-hole" class="mobile-core-nav-item{% if request.path.startswith('/tree-hole') %} active{% endif %}">
-        <svg class="mobile-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21v-6"/><path d="M12 15a6 6 0 0 0 6-6c0-3.5-2.7-6-6-6S6 5.5 6 9a6 6 0 0 0 6 6z"/></svg>
+        {{ icon('leaf') }}
         <small>树洞</small>
     </a>
     <a href="{{ '/new' if session.get('user_id') else '/login' }}" class="mobile-core-nav-item mobile-core-nav-create">
-        <span class="mobile-nav-create-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+        <span class="mobile-nav-create-icon" aria-hidden="true">{{ icon('plus') }}</span>
         <small>发帖</small>
     </a>
     <a href="{{ '/notifications' if session.get('user_id') else '/login' }}" class="mobile-core-nav-item{% if request.path == '/notifications' %} active{% endif %}">
-        <svg class="mobile-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8z"/><path d="M10.5 21a2 2 0 0 0 3 0"/></svg>
+        {{ icon('bell') }}
         <small>通知</small>
+        {% if unread_notification_count %}<span class="mobile-nav-dot" aria-label="有待查看通知"></span>{% endif %}
     </a>
     <a href="{{ '/user/' ~ session.get('user_id') if session.get('user_id') else '/login' }}" class="mobile-core-nav-item{% if request.path.startswith('/user/') %} active{% endif %}">
-        <svg class="mobile-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg>
+        {{ icon('user') }}
         <small>{{ '我的' if session.get('user_id') else '登录' }}</small>
     </a>
 </nav>

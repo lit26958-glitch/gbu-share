@@ -1,18 +1,21 @@
 {% extends "forum_base.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/post_card.html" import post_card with context %}
 
 {% block title %}{{ section.label }} · 校园论坛{% endblock %}
 
 {% block forum_content %}
-{% include "partials/back_link.html" ignore missing %}
+{% include "partials/back_link.html" %}
 
         <div class="page-header-row">
-            <h1>
-                <span class="hot-strip-icon">{{ section.icon }}</span>
-                {{ section.label }}
-            </h1>
+            <div>
+                <h1>
+                    {{ icon('flame' if section.key == 'today' else ('heart' if section.key == 'weekly_likes' else 'sparkles')) }}
+                    {{ section.label }}
+                </h1>
+                <p class="page-subtitle">{{ section.hint }} · 共 {{ section.cards | length }} 篇</p>
+            </div>
         </div>
-
-        <p class="hot-section-hint">{{ section.hint }}</p>
 
         {% with messages = get_flashed_messages() %}
             {% if messages %}
@@ -23,61 +26,20 @@
         {% endwith %}
 
         {% if section.cards %}
-
-            <section class="post-list hot-section-list">
-
+            <section class="post-list hot-section-list" aria-label="{{ section.label }}">
                 {% for card in section.cards %}
-
-                    <div class="forum-post"
-                         onclick="location.href='/post/{{ card.id }}?source=hot-{{ section.key }}'">
-
-                        <span class="hot-section-rank">{{ loop.index }}</span>
-
-                        <a href="/user/{{ card.user_id }}"
-                           onclick="event.stopPropagation();">
-                            <img src="{{ avatar_url(card.avatar, card.username, card.user_id) }}"
-                                 class="post-avatar">
-                        </a>
-
-                        <div class="post-center">
-                            <div class="forum-title">{{ card.title }}</div>
-                            <div class="forum-meta">
-                                ↪
-                                <a href="/user/{{ card.user_id }}"
-                                   onclick="event.stopPropagation();">{{ card.username }}</a>
-                                发布于 {{ card.created_at }}
-                            </div>
-                            <div class="post-feature-row">
-                                {% for badge in card.tag_badges %}
-                                    <span class="tag topic-chip topic-{{ badge.key }}">
-                                        {{ badge.icon }} {{ badge.label }}
-                                    </span>
-                                {% endfor %}
-                                <span class="post-feature-badge">{{ card.hot_metric }}</span>
-                            </div>
-                        </div>
-
-                        <div class="post-right">
-                            <span class="view-num">👀 {{ card.view_count }}</span>
-                            <span class="comment-num">💬 {{ card.comment_count }}</span>
-                            <span class="like-num">👍 {{ card.like_count }}</span>
-                        </div>
-
-                    </div>
-
+                    {{ post_card(card, 'hot-' ~ section.key, rank=loop.index) }}
                 {% endfor %}
-
             </section>
-
         {% else %}
-
-            <div class="empty-box">
-                这个栏目暂时没有内容，等你来贡献～
+            <div class="empty-box empty-box--home">
+                <span class="empty-box-icon">{{ icon('inbox') }}</span>
+                <strong>这个栏目暂时没有内容</strong>
+                <p>去首页看看其他帖子，或者发布一篇新帖吧。</p>
+                <div class="empty-box-actions">
+                    <a href="/" class="small-btn">返回首页</a>
+                    <a href="{{ '/new' if session.get('user_id') else '/login' }}" class="small-btn small-btn-primary">{{ icon('plus') }} 发布帖子</a>
+                </div>
             </div>
-
         {% endif %}
-{% endblock %}
-
-{% block page_scripts %}
-</div>
 {% endblock %}

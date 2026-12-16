@@ -1,0 +1,47 @@
+{% from "partials/icons.html" import icon %}
+{# 站内搜索表单：首页 hero 与搜索/专题页共用。
+   保留原有字段：keyword、tag、search_scope，以及 search-scope-toggle / popover 交互钩子。 #}
+<form method="GET" action="/" class="search-form advanced-search" role="search">
+    <div class="search-field-wrap">
+        <span class="search-field-icon" aria-hidden="true">{{ icon('search') }}</span>
+        <input type="text"
+               name="keyword"
+               placeholder="搜索帖子、内容或发帖人…"
+               value="{{ keyword }}"
+               aria-label="搜索关键词"
+               autocomplete="off">
+        {% if keyword %}
+            <a class="search-clear-btn" href="/{% if current_tag != '全部帖子' %}?tag={{ current_tag | urlencode }}{% endif %}" aria-label="清空搜索关键词" title="清空关键词">{{ icon('x') }}</a>
+        {% endif %}
+    </div>
+
+    {% if current_tag != '全部帖子' %}
+        <input type="hidden" name="tag" value="{{ current_tag }}">
+    {% endif %}
+
+    <button type="submit" class="search-submit-btn">
+        {{ icon('search') }}<span>搜索</span>
+    </button>
+
+    <div class="search-submit-group">
+        <button type="button"
+                class="search-scope-toggle"
+                aria-expanded="false"
+                aria-haspopup="true"
+                aria-label="切换搜索范围"
+                title="切换搜索范围">
+            {{ icon('chevron-down') }}
+        </button>
+        <div class="search-scope-popover" hidden>
+            {% for scope, label in search_scopes.items() %}
+                <label>
+                    <input type="radio"
+                           name="search_scope"
+                           value="{{ scope }}"
+                           {% if search_scope == scope %}checked{% endif %}>
+                    <span>{{ label }}</span>
+                </label>
+            {% endfor %}
+        </div>
+    </div>
+</form>

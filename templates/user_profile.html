@@ -1,4 +1,6 @@
 {% extends "forum_base.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/post_card.html" import post_card with context %}
 
 {% block title %}{{ user.username }} 的主页{% endblock %}
 
@@ -136,8 +138,8 @@
 
             <section class="profile-insight-panel">
                 <div class="profile-insight-main">
-                    <span class="section-eyebrow">Profile Intelligence</span>
-                    <h2>个人内容画像</h2>
+                    <span class="section-eyebrow">个人内容画像</span>
+                    <h2>TA 的常发专题与代表帖子</h2>
                     <p>根据公开发帖和互动数据生成，方便其他同学快速了解 TA 擅长讨论什么。</p>
                 </div>
 
@@ -301,41 +303,10 @@
         <!-- User post list -->
         <h2 class="profile-post-heading">TA 发布的帖子</h2>
 
-        <section class="post-list post-list--masonry profile-post-list">
+        <section class="post-list profile-post-list" aria-label="TA 发布的帖子">
             {% if posts %}
                 {% for post in posts %}
-                    <article class="forum-card{% if not post.images %} forum-card--text{% endif %}{% if post.is_anonymous %} forum-card--anon{% endif %}"
-                             onclick="location.href='/post/{{ post.id }}?source=profile'">
-                        {% if post.is_anonymous %}
-                            <span class="forum-card-anon-badge">&#127795; 匿名·仅自己可见</span>
-                        {% endif %}
-                        {% if post.images %}
-                            <div class="forum-card-cover">
-                                <img src="{{ url_for('static', filename=post.images[0]) }}" alt="帖子图片" loading="lazy">
-                                {% if post.images | length > 1 %}<span class="forum-card-image-count">&#128444; {{ post.images | length }}</span>{% endif %}
-                            </div>
-                        {% endif %}
-                        <div class="forum-card-body">
-                            <h3 class="forum-card-title">{% if post.profile_pinned %}<span class="pin-badge">个人置顶</span>{% endif %}{{ post.title }}</h3>
-                            {% if post.excerpt %}<p class="forum-card-excerpt">{{ post.excerpt }}</p>{% endif %}
-                            <div class="forum-card-badges">
-                                {% for badge in post.tag_badges %}<span class="topic-chip topic-{{ badge.key }}">{{ badge.icon }} {{ badge.label }}</span>{% endfor %}
-                                {% if post.has_attachment %}<span class="post-feature-badge">&#128206; 文件</span>{% endif %}
-                                {% if post.has_poll %}<span class="post-feature-badge">&#128202; 投票</span>{% endif %}
-                            </div>
-                            <div class="forum-card-footer">
-                                <span class="forum-card-author"><img src="{{ avatar_url(user.avatar, user.username, user.id) }}" class="forum-card-avatar" alt=""><span class="forum-card-username">{{ user.username }}</span></span>
-                                <div class="forum-card-metrics"><span title="浏览">&#128064; {{ post.view_count }}</span><span title="评论">&#128172; {{ post.comment_count }}</span><span title="点赞">&#128077; {{ post.like_count }}</span></div>
-                            </div>
-                            {% if session.get('user_id') == user.id %}
-                                <form method="POST" action="/post/{{ post.id }}/profile-pin" class="forum-card-delete" onclick="event.stopPropagation();">
-                                    {{ csrf_field() }}
-                                    <input type="hidden" name="pinned" value="{% if post.profile_pinned %}0{% else %}1{% endif %}">
-                                    <button type="submit" class="pin-action-btn">{% if post.profile_pinned %}取消置顶{% else %}主页置顶{% endif %}</button>
-                                </form>
-                            {% endif %}
-                        </div>
-                    </article>
+                    {{ post_card(post, 'profile', profile_mode=true, profile_owner=(session.get('user_id') == user.id)) }}
                 {% endfor %}
             {% else %}
                 <div class="empty-box">TA 还没有发布过帖子。</div>

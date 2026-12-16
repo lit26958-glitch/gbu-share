@@ -1,25 +1,42 @@
+{% from "partials/icons.html" import icon %}
 <div class="user-card">
-    <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
-         class="big-avatar"
-         alt="当前用户头像">
+    <div class="user-card-main">
+        <img src="{{ avatar_url(session.get('avatar'), session.get('nickname'), session.get('user_id')) }}"
+             class="big-avatar"
+             alt="当前用户头像">
 
-    {% if session.get('user_id') %}
-        <h3>{{ session.get('nickname') }}</h3>
-        {% if user_greeting is defined and user_greeting %}
-            <p class="user-greeting user-greeting-{{ user_greeting.kind }}">{{ user_greeting.title }}</p>
+        {% if session.get('user_id') %}
+            <div class="user-card-info">
+                <h3>{{ session.get('nickname') }}</h3>
+                {% if user_greeting is defined and user_greeting %}
+                    <p class="user-greeting">{{ user_greeting.title }}</p>
+                {% else %}
+                    <p>欢迎回来，继续看看校园里的新鲜事。</p>
+                {% endif %}
+            </div>
         {% else %}
-            <p>欢迎回来，继续看看校园里的新鲜事。</p>
+            <div class="user-card-info">
+                <h3>欢迎光临</h3>
+                <p>登录后可以发帖、评论和点赞。</p>
+            </div>
         {% endif %}
-        <a href="/user/{{ session.get('user_id') }}" class="small-btn">我的主页</a>
-        {% include "_notification_link.html" %}
-        <form method="POST" action="/logout" class="inline-action-form">
-            {{ csrf_field() }}
-            <button type="submit" class="small-btn">退出登录</button>
-        </form>
-    {% else %}
-        <h3>欢迎光临</h3>
-        <p>登录后可以发帖、评论和点赞。</p>
-        <a href="/login" class="small-btn">登录</a>
-        <a href="/register" class="small-btn">注册</a>
-    {% endif %}
+    </div>
+
+    <div class="user-card-actions">
+        {% if session.get('user_id') %}
+            <a href="/user/{{ session.get('user_id') }}" class="small-btn">
+                {{ icon('user') }}<span>我的主页</span>
+            </a>
+            {% include "_notification_link.html" %}
+            <form method="POST" action="/logout" class="inline-action-form">
+                {{ csrf_field() }}
+                <button type="submit" class="small-btn">
+                    {{ icon('log-out') }}<span>退出登录</span>
+                </button>
+            </form>
+        {% else %}
+            <a href="/login" class="small-btn small-btn-primary">{{ icon('user') }}<span>登录</span></a>
+            <a href="/register" class="small-btn">{{ icon('plus') }}<span>注册</span></a>
+        {% endif %}
+    </div>
 </div>

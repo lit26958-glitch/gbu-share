@@ -646,10 +646,13 @@ def update_user_media(user_id: int, avatar: Optional[str] = None,
                       background_image: Optional[str] = None) -> None:
     """更新用户头像和背景图（存储在 users 表）。"""
     updates = {}
+    # 注意：`db.update(...).values(**updates)` 要求 key 是字符串，
+    # 直接放 User.avatar 这类列对象会在 ** 展开时抛
+    # TypeError: keywords must be strings，因此取列的 .key（列名）。
     if avatar is not None:
-        updates[User.avatar] = avatar
+        updates[User.avatar.key] = avatar
     if background_image is not None:
-        updates[User.background_image] = background_image
+        updates[User.background_image.key] = background_image
     if not updates:
         return
 

@@ -115,3 +115,14 @@
 {%- endif -%}
 </svg>
 {%- endmacro %}
+
+{# 专题分类统一本地图标：把后端给的 key 映射到线性 SVG，避免各页面散落 emoji #}
+{% macro topic_icon(key, cls='') -%}
+{%- set topic_icon_map = {
+    'career': 'briefcase', 'help': 'help', 'life': 'school', 'course': 'book',
+    'tech': 'cpu', 'news': 'calendar', 'market': 'tag', 'sports': 'trophy',
+    'lost': 'map-pin', 'game': 'gamepad', 'culture': 'music', 'files': 'folder',
+    'feedback': 'message-circle', 'anon': 'leaf'
+} -%}
+{{ icon(topic_icon_map.get(key, 'tag'), cls) }}
+{%- endmacro %}

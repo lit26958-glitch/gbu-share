@@ -140,10 +140,20 @@ def profile(user_id):
         for tag in split_post_tags(post.get("tag", "")):
             profile_topic_counts[tag] += 1
 
+        # 主页卡片复用首页帖子行模板，需要补齐作者与摘要展示字段
+        raw_content = str(post.get("content", "") or "").strip()
+        excerpt = " ".join(raw_content.split())
+        if len(excerpt) > 80:
+            excerpt = excerpt[:80] + "…"
+
         posts.append(
             {
                 "id": post["id"],
                 "title": post.get("title", ""),
+                "excerpt": excerpt,
+                "username": user.get("username", "未知用户"),
+                "user_id": user["id"],
+                "avatar": get_user_avatar_path(user_id),
                 "tag": post.get("tag", "") or DEFAULT_POST_TAG,
                 "images": split_post_images(post.get("images", "")),
                 "created_at": post.get("created_at", ""),

@@ -1,5 +1,5 @@
 {% extends "forum_base.html" %}
-{% from "partials/icons.html" import icon %}
+{% from "partials/icons.html" import icon, topic_icon %}
 
 {% block title %}{{ post.title }}{% endblock %}
 
@@ -24,7 +24,7 @@
             <div class="detail-tag-row">
                 {% for badge in post.tag_badges %}
                     <span class="tag topic-chip topic-{{ badge.key }}">
-                        {{ badge.icon }} {{ badge.label }}
+                        {{ topic_icon(badge.key, 'chip-icon') }} {{ badge.label }}
                     </span>
                 {% endfor %}
             </div>
@@ -326,7 +326,7 @@
                 {% if viewer_is_submitter %}
                     <label class="as-submitter-toggle">
                         <input type="checkbox" name="as_submitter" value="1">
-                        🌟 以「投稿人」身份发表本评论（你的昵称不会出现）
+                        <span>{{ icon('sparkles') }} 以「投稿人」身份发表本评论（你的昵称不会出现）</span>
                     </label>
                 {% endif %}
 
@@ -339,9 +339,9 @@
                                name="private_to_mentions"
                                value="1"
                                disabled>
-                        🔒 仅 @ 的人可见
+                        <span class="mention-private-label">{{ icon('lock') }} 仅 @ 的人可见</span>
                         <span class="mention-private-hint">
-                            （勾选后只有被 @ 的人、你本人和站点管理员能看到此条评论）
+                            勾选后只有被 @ 的人、你本人和站点管理员能看到此条评论
                         </span>
                     </label>
                 {% endif %}
@@ -505,7 +505,7 @@
                         {% if viewer_is_submitter %}
                             <label class="as-submitter-toggle">
                                 <input type="checkbox" name="as_submitter" value="1">
-                                🌟 以「投稿人」身份回复
+                                <span>{{ icon('sparkles') }} 以「投稿人」身份回复</span>
                             </label>
                         {% endif %}
 
@@ -518,9 +518,9 @@
                                        name="private_to_mentions"
                                        value="1"
                                        disabled>
-                                🔒 仅 @ 的人可见
+                                <span class="mention-private-label">{{ icon('lock') }} 仅 @ 的人可见</span>
                                 <span class="mention-private-hint">
-                                    （子评论不继承父评论可见性，需重新勾选）
+                                    子评论不继承父评论可见性，需重新勾选
                                 </span>
                             </label>
                         {% endif %}

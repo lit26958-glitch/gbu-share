@@ -1,21 +1,26 @@
 {% extends "forum_base.html" %}
+{% from "partials/icons.html" import icon %}
 
 {% block title %}通知中心{% endblock %}
 
 {% block forum_content %}
 {% include "partials/back_link.html" %}
 
-        <div class="page-header-row">
-            <h1>通知中心</h1>
+        <div class="page-header-row notifications-head">
+            <div>
+                <h1>通知中心</h1>
+                <p class="page-subtitle">
+                    {% if unread_count %}有 {{ unread_count }} 条未读通知等待查看{% else %}所有通知都已读{% endif %}
+                </p>
+            </div>
 
             {% if unread_count %}
                 <form method="POST"
                       action="{{ url_for('users.mark_notifications_read') }}"
                       class="inline-action-form">
                     {{ csrf_field() }}
-                    <button type="submit"
-                            class="action-btn">
-                        全部已读（{{ unread_count }}）
+                    <button type="submit" class="small-btn">
+                        {{ icon('check-circle') }} 全部已读
                     </button>
                 </form>
             {% endif %}
@@ -34,50 +39,66 @@
         {# ============ 未读区 ============ #}
         <section class="notification-section notification-section-unread">
             <h2 class="notification-section-title">
-                🆕 未读
+                <span class="notification-section-icon" aria-hidden="true">{{ icon('bell') }}</span>
+                <span class="sr-only">🆕 未读</span>
+                未读
                 <span class="notification-section-count">{{ unread_count }}</span>
             </h2>
 
             {% if unread_rendered %}
                 <div class="notification-list">
+                    {% set ns = namespace(last_date='') %}
                     {% for entry in unread_rendered %}
+                        {% set entry_item = entry.latest if entry.kind == "group" else entry.item %}
+                        {% set date_key = ((entry_item.created_at or '') | string)[:10] %}
+                        {% if date_key and date_key != ns.last_date %}
+                            <div class="notification-date-label">
+                                <span>{{ date_key[0:4] }}年{{ date_key[5:7] | int }}月{{ date_key[8:10] | int }}日</span>
+                            </div>
+                            {% set ns.last_date = date_key %}
+                        {% endif %}
+
                         {% if entry.kind == "single" %}
                             {% set item = entry.item %}
                             <a href="{{ url_for('users.open_notification', notif_id=item.id) }}"
-                               class="notification-item unread notification-type-{{ item.type }}">
-                                <div>
+                               class="notification-item notification-unread notification-type-{{ item.type }}">
+                                <span class="notification-unread-dot" aria-label="未读"></span>
+                                <div class="notification-item-main">
                                     <strong>{{ item.message }}</strong>
                                     {% if item.post_title %}
-                                        <span>相关帖子：{{ item.post_title }}</span>
+                                        <span class="notification-related">{{ icon('file-text') }} 相关帖子：{{ item.post_title }}</span>
                                     {% endif %}
                                 </div>
                                 <time>{{ item.created_at }}</time>
                             </a>
                         {% else %}
                             {# 折叠卡片：同 type 同 post 已经 ≥3 条 #}
-                            <div class="notification-group unread notification-type-{{ entry.type }}">
-                                <a href="{{ url_for('users.open_notification', notif_id=entry.latest.id) }}"
-                                   class="notification-group-summary">
-                                    <div>
-                                        <strong>
-                                            {{ entry.latest.message }}
-                                            <span class="notification-group-badge">+{{ entry.count - 1 }} 条同类</span>
-                                        </strong>
-                                        {% if entry.latest.post_title %}
-                                            <span>相关帖子：{{ entry.latest.post_title }}</span>
-                                        {% endif %}
-                                    </div>
-                                    <time>{{ entry.latest.created_at }}</time>
-                                </a>
+                            <div class="notification-group notification-unread notification-type-{{ entry.type }}">
+                                <div class="notification-group-head">
+                                    <span class="notification-unread-dot" aria-label="未读"></span>
+                                    <a href="{{ url_for('users.open_notification', notif_id=entry.latest.id) }}"
+                                       class="notification-group-summary">
+                                        <div class="notification-item-main">
+                                            <strong>
+                                                {{ entry.latest.message }}
+                                                <span class="notification-group-badge">+{{ entry.count - 1 }} 条同类</span>
+                                            </strong>
+                                            {% if entry.latest.post_title %}
+                                                <span class="notification-related">{{ icon('file-text') }} 相关帖子：{{ entry.latest.post_title }}</span>
+                                            {% endif %}
+                                        </div>
+                                        <time>{{ entry.latest.created_at }}</time>
+                                    </a>
+                                </div>
 
                                 <div class="notification-group-actions">
                                     <details class="notification-group-details">
-                                        <summary>展开 {{ entry.count }} 条</summary>
+                                        <summary>展开全部 {{ entry.count }} 条</summary>
                                         <ul class="notification-group-items">
                                             {% for sub in entry['items'] %}
                                                 <li>
                                                     <a href="{{ url_for('users.open_notification', notif_id=sub.id) }}">
-                                                        {{ sub.message }}
+                                                        <span>{{ sub.message }}</span>
                                                         <time>{{ sub.created_at }}</time>
                                                     </a>
                                                 </li>
@@ -90,7 +111,7 @@
                                           class="inline-action-form">
                                         {{ csrf_field() }}
                                         <input type="hidden" name="type" value="{{ entry.type }}">
-                                        <button type="submit" class="small-btn">这类全部已读</button>
+                                        <button type="submit" class="text-action-btn">同类全部已读</button>
                                     </form>
                                 </div>
                             </div>
@@ -98,27 +119,36 @@
                     {% endfor %}
                 </div>
             {% else %}
-                <div class="empty-box">
-                    没有未读通知。
-                </div>
+                <div class="notification-empty">没有未读通知。</div>
             {% endif %}
         </section>
 
-        {# ============ 已读区（线性、不折叠） ============ #}
+        {# ============ 已读区 ============ #}
         {% if read_views %}
             <section class="notification-section notification-section-read">
                 <h2 class="notification-section-title">
-                    📭 已读
+                    <span class="notification-section-icon" aria-hidden="true">{{ icon('check-circle') }}</span>
+                    已读
+                    <span class="notification-section-count notification-section-count--muted">{{ read_views | length }}</span>
                 </h2>
 
-                <div class="notification-list">
+                <div class="notification-list notification-list--read">
+                    {% set ns = namespace(last_date='') %}
                     {% for item in read_views %}
+                        {% set date_key = ((item.created_at or '') | string)[:10] %}
+                        {% if date_key and date_key != ns.last_date %}
+                            <div class="notification-date-label">
+                                <span>{{ date_key[0:4] }}年{{ date_key[5:7] | int }}月{{ date_key[8:10] | int }}日</span>
+                            </div>
+                            {% set ns.last_date = date_key %}
+                        {% endif %}
                         <a href="{{ url_for('users.open_notification', notif_id=item.id) }}"
-                           class="notification-item notification-type-{{ item.type }}">
-                            <div>
+                           class="notification-item notification-read notification-type-{{ item.type }}">
+                            <span class="notification-read-status" aria-hidden="true">{{ icon('check-circle') }}</span>
+                            <div class="notification-item-main">
                                 <strong>{{ item.message }}</strong>
                                 {% if item.post_title %}
-                                    <span>相关帖子：{{ item.post_title }}</span>
+                                    <span class="notification-related">{{ icon('file-text') }} 相关帖子：{{ item.post_title }}</span>
                                 {% endif %}
                             </div>
                             <time>{{ item.created_at }}</time>
@@ -129,9 +159,7 @@
         {% endif %}
 
         {% if not unread_rendered and not read_views %}
-            <div class="empty-box">
-                暂时没有通知。
-            </div>
+            <div class="notification-empty">暂时没有通知。</div>
         {% endif %}
 {% endblock %}
 

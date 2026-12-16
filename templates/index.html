@@ -16,9 +16,12 @@
         {% if is_home_view %}
             <section class="home-hero" aria-label="欢迎与搜索">
                 <div class="home-hero-copy">
-                    <span class="home-hero-eyebrow">GBU SHARE · 大湾区大学校园社区</span>
+                    <div class="home-hero-kicker">
+                        <span class="home-hero-eyebrow">GBU SHARE</span>
+                        <span class="home-hero-sub">大湾区大学校园社区</span>
+                    </div>
                     <h1>发现校园里的好内容</h1>
-                    <p>分享课程笔记、校园生活与求助答疑，和同学一起把讨论留下来。</p>
+                    <p>分享课程笔记、校园生活与求助答疑，把讨论留下来。</p>
                     <div class="home-hero-links">
                         <a href="/announcements" class="hero-link">{{ icon('megaphone') }} 公告中心</a>
                         <a href="/tree-hole" class="hero-link hero-link-anon">{{ icon('leaf') }} 匿名树洞</a>
@@ -55,16 +58,16 @@
         {% if is_home_view and pinned_announcements %}
             <section class="announcement-strip" aria-label="置顶公告">
                 <div class="announcement-strip-head">
-                    <span class="announcement-strip-title">{{ icon('megaphone') }} 置顶公告</span>
+                    <span class="announcement-strip-title">{{ icon('pin') }} 置顶公告 <span class="announcement-strip-count">{{ pinned_announcements | length }}</span></span>
                     <a href="/announcements" class="announcement-more-link">全部公告 {{ icon('arrow-right') }}</a>
                 </div>
                 <div class="announcement-strip-list">
                     {% for item in pinned_announcements %}
                         <a href="/announcement/{{ item.id }}" class="announcement-item">
-                            <span class="announcement-pin-dot" aria-hidden="true"></span>
+                            <span class="announcement-pin" aria-hidden="true">{{ icon('pin') }}</span>
                             <span class="announcement-item-main">
                                 <strong>{{ item.title }}</strong>
-                                <small>{{ item.username }} · {{ item.created_at | relative_time }}</small>
+                                <small><span class="announcement-author">{{ item.username }} · </span>{{ item.created_at | relative_time }}</small>
                             </span>
                             {{ icon('arrow-right', 'announcement-arrow') }}
                         </a>

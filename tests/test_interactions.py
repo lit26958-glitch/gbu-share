@@ -48,6 +48,10 @@ _tmp_db_fd, _tmp_db_path = tempfile.mkstemp(prefix="campus_test_", suffix=".db")
 os.close(_tmp_db_fd)
 os.unlink(_tmp_db_path)
 
+# create_app() 会读取 .env 并优先使用 DATABASE_URL 环境变量；
+# 这里显式指向同一临时库，避免测试读写项目实际数据库。
+os.environ["DATABASE_URL"] = "sqlite:///" + Path(_tmp_db_path).as_posix()
+
 # 注入临时路径必须在 import app 之前
 import database as db   # noqa: E402
 

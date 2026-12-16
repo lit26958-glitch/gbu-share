@@ -1,5 +1,5 @@
 {% extends "forum_base.html" %}
-{% from "partials/icons.html" import icon %}
+{% from "partials/icons.html" import icon, topic_icon %}
 {% from "partials/post_card.html" import post_card with context %}
 
 {% block title %}{{ user.username }} 的主页{% endblock %}
@@ -17,32 +17,20 @@
             {% endif %}
         {% endwith %}
 
-
-        <!-- 用户主页卡片 -->
+        <!-- 用户主页：紧凑的个人资料头部 -->
         <div class="profile-card">
-
-            <!-- 背景图区域 -->
-            <div class="profile-cover"
+            <div class="profile-cover{% if not user.background_image %} profile-cover--default{% endif %}"
                  {% if user.background_image %}
                     style="background-image: url('{{ url_for('static', filename=user.background_image) }}');"
                  {% endif %}>
-
                 {% if not user.background_image %}
-                    <span>校园分享平台 CampusShare</span>
+                    <span class="profile-cover-glyph" aria-hidden="true">{{ user.username[:1] }}</span>
                 {% endif %}
-
             </div>
 
-
             <div class="profile-header">
-
-                <!--
-                    自己的主页：
-                    选择图片后先进入前端裁剪面板，再把 canvas 生成的正方形头像提交给后端。
-                    字段：avatar 原图文件，cropped_avatar_data 裁剪后的 PNG data URL。
-                -->
                 {% if session.get('user_id') == user.id %}
-
+                    <!-- 自己的主页：点击头像进入裁剪面板，字段与 round-1 保持一致 -->
                     <form method="POST"
                           action="/user/media"
                           enctype="multipart/form-data"
@@ -52,7 +40,7 @@
                         <label for="avatar-upload">
                             <img src="{{ avatar_url(user.avatar, user.username, user.id) }}"
                                  class="profile-avatar"
-                                 title="点击选择头像图片">
+                                 title="点击更换头像">
                         </label>
 
                         <input type="file"
@@ -97,213 +85,180 @@
                         </div>
 
                     </form>
-
                 {% else %}
-
                     <img src="{{ avatar_url(user.avatar, user.username, user.id) }}"
-                         class="profile-avatar">
-
+                         class="profile-avatar"
+                         alt="{{ user.username }} 的头像">
                 {% endif %}
 
-
                 <div class="profile-main-info">
-
-                    <h1>{{ user.username }}</h1>
-
-                    <p class="profile-signature">
-                        {{ user.signature }}
-                    </p>
-
-                    <!-- 统计数据 -->
-                    <div class="profile-stats">
-
-                        <span>发帖 {{ user.post_count }}</span>
-                        <span>获赞 {{ user.total_likes }}</span>
-                        <span>评论 {{ user.total_comments }}</span>
-                        <span>浏览 {{ user.total_views }}</span>
-
-                        <a href="/user/{{ user.id }}/following">
-                            关注 {{ user.following_count }}
-                        </a>
-
-                        <a href="/user/{{ user.id }}/followers">
-                            粉丝 {{ user.fan_count }}
-                        </a>
-
+                    <div class="profile-title-row">
+                        <h1>{{ user.username }}</h1>
+                        {% if session.get('user_id') == user.id %}
+                            <span class="profile-self-tag">我的主页</span>
+                        {% endif %}
                     </div>
 
+                    <p class="profile-signature">
+                        {{ user.signature or '这位同学还没有填写个性签名。' }}
+                    </p>
+
+                    <div class="profile-stats">
+                        <span><strong>{{ user.post_count }}</strong> 帖子</span>
+                        <span><strong>{{ user.total_likes }}</strong> 获赞</span>
+                        <span><strong>{{ user.total_comments }}</strong> 评论</span>
+                        <span><strong>{{ user.total_views }}</strong> 浏览</span>
+                        <a href="/user/{{ user.id }}/following"><strong>{{ user.following_count }}</strong> 关注</a>
+                        <a href="/user/{{ user.id }}/followers"><strong>{{ user.fan_count }}</strong> 粉丝</a>
+                    </div>
                 </div>
 
+                <div class="profile-header-actions">
+                    {% if session.get('user_id') and session.get('user_id') != user.id %}
+                        {% if followed %}
+                            <form method="POST"
+                                  action="/unfollow/{{ user.id }}"
+                                  class="inline-action-form">
+                                {{ csrf_field() }}
+                                <button type="submit" class="follow-btn">
+                                    已关注
+                                </button>
+                            </form>
+                        {% else %}
+                            <form method="POST"
+                                  action="/follow/{{ user.id }}"
+                                  class="inline-action-form">
+                                {{ csrf_field() }}
+                                <button type="submit" class="follow-btn">
+                                    关注 TA
+                                </button>
+                            </form>
+                        {% endif %}
+                    {% endif %}
+                </div>
             </div>
 
-            <section class="profile-insight-panel">
-                <div class="profile-insight-main">
-                    <span class="section-eyebrow">个人内容画像</span>
-                    <h2>TA 的常发专题与代表帖子</h2>
-                    <p>根据公开发帖和互动数据生成，方便其他同学快速了解 TA 擅长讨论什么。</p>
-                </div>
-
-                <div class="profile-insight-grid">
-                    <div class="profile-insight-card">
-                        <span>常发专题</span>
-                        {% if user.top_topics %}
+            {% if user.top_topics or user.featured_post %}
+                <div class="profile-highlights">
+                    {% if user.top_topics %}
+                        <div class="profile-highlight-row">
+                            <span class="profile-highlight-label">常驻专题</span>
                             <div class="profile-topic-list">
                                 {% for topic in user.top_topics %}
                                     <a href="{{ url_for('core.tag', tag_name=topic.label) }}"
                                        class="topic-chip topic-{{ topic.key }}">
-                                        <span class="profile-topic-icon" aria-hidden="true">{{ topic.icon }}</span>
-                                        <span class="profile-topic-text">{{ topic.label }} &middot; {{ topic.count }}</span>
+                                        {{ topic_icon(topic.key, 'chip-icon') }} {{ topic.label }}
+                                        <span class="profile-topic-count">{{ topic.count }}</span>
                                     </a>
                                 {% endfor %}
                             </div>
-                        {% else %}
-                            <strong>暂无画像</strong>
-                            <small>发布帖子后自动生成</small>
-                        {% endif %}
-                    </div>
-
-                    <div class="profile-insight-card">
-                        <span>互动热度</span>
-                        <strong>{{ user.total_likes + user.total_comments + user.total_views }}</strong>
-                        <small>点赞 + 评论 + 浏览</small>
-                    </div>
+                        </div>
+                    {% endif %}
 
                     {% if user.featured_post %}
                         <a href="/post/{{ user.featured_post.id }}?source=profile"
-                           class="profile-insight-card profile-featured-post">
-                            <span>代表帖子</span>
+                           class="profile-featured-link">
+                            {{ icon('pin') }} <span>代表帖</span>
                             <strong>{{ user.featured_post.title }}</strong>
-                            <small>{% if user.featured_post.profile_pinned %}主页置顶{% else %}最近发布{% endif %}</small>
                         </a>
                     {% endif %}
                 </div>
-            </section>
-
-
-            <!-- 自己主页：修改签名 + 上传背景图 -->
-            {% if session.get('user_id') == user.id %}
-
-                <button type="button"
-                        class="action-btn signature-toggle-btn"
-                        onclick="toggleSignatureEditor()">
-                    编辑签名
-                </button>
-
-                <!-- 修改签名：默认隐藏，点击“编辑签名”后展开 -->
-                <form method="POST"
-                      action="/user/signature"
-                      class="signature-form"
-                      id="signature-editor"
-                      style="display: none;">
-                    {{ csrf_field() }}
-
-                    <label>个性签名</label>
-
-                    <textarea name="signature"
-                              placeholder="写一句你的个性签名吧...">{{ user.signature }}</textarea>
-
-                    <div class="signature-actions">
-                        <button type="submit">
-                            保存签名
-                        </button>
-
-                        <button type="button"
-                                class="ghost-btn"
-                                onclick="toggleSignatureEditor(false)">
-                            取消
-                        </button>
-                    </div>
-
-                </form>
-
-
-                <!-- 上传背景图 -->
-                <form method="POST"
-                      action="/user/media"
-                      enctype="multipart/form-data"
-                      class="media-upload-form">
-                    {{ csrf_field() }}
-
-                    <label>更换主页背景</label>
-
-                    <input type="file"
-                           id="background-upload"
-                           name="background_image"
-                           accept="image/*">
-
-                    <input type="hidden"
-                           id="cropped-background-data"
-                           name="cropped_background_data">
-
-                    <div id="background-crop-panel"
-                         class="background-crop-panel"
-                         style="display: none;">
-
-                        <canvas id="background-crop-canvas"
-                                width="900"
-                                height="320"></canvas>
-
-                        <label class="crop-zoom-label">
-                            缩放
-                            <input type="range"
-                                   id="background-zoom"
-                                   min="1"
-                                   max="3"
-                                   step="0.01"
-                                   value="1">
-                        </label>
-
-                        <button type="button"
-                                id="background-cancel-btn"
-                                class="ghost-btn">
-                            取消裁剪
-                        </button>
-                    </div>
-
-                    <button type="submit">
-                        上传背景图
-                    </button>
-
-                </form>
-
-            {% elif session.get('user_id') %}
-
-                <!-- 访问别人主页：关注 / 取消关注 -->
-                {% if followed %}
-
-                    <form method="POST"
-                          action="/unfollow/{{ user.id }}"
-                          class="inline-action-form">
-                        {{ csrf_field() }}
-                        <button type="submit"
-                                class="follow-btn">
-                            已关注，点击取消
-                        </button>
-                    </form>
-
-                {% else %}
-
-                    <form method="POST"
-                          action="/follow/{{ user.id }}"
-                          class="inline-action-form">
-                        {{ csrf_field() }}
-                        <button type="submit"
-                                class="follow-btn">
-                            关注 TA
-                        </button>
-                    </form>
-
-                {% endif %}
-
             {% endif %}
 
+            {% if session.get('user_id') == user.id %}
+                <details class="profile-manage">
+                    <summary>{{ icon('edit') }} 编辑资料</summary>
+                    <div class="profile-manage-body">
+                        <button type="button"
+                                class="action-btn signature-toggle-btn"
+                                onclick="toggleSignatureEditor()">
+                            编辑签名
+                        </button>
+
+                        <form method="POST"
+                              action="/user/signature"
+                              class="signature-form"
+                              id="signature-editor"
+                              style="display: none;">
+                            {{ csrf_field() }}
+
+                            <label>个性签名</label>
+
+                            <textarea name="signature"
+                                      placeholder="写一句你的个性签名吧...">{{ user.signature }}</textarea>
+
+                            <div class="signature-actions">
+                                <button type="submit">
+                                    保存签名
+                                </button>
+
+                                <button type="button"
+                                        class="ghost-btn"
+                                        onclick="toggleSignatureEditor(false)">
+                                    取消
+                                </button>
+                            </div>
+                        </form>
+
+                        <form method="POST"
+                              action="/user/media"
+                              enctype="multipart/form-data"
+                              class="media-upload-form">
+                            {{ csrf_field() }}
+
+                            <label>更换主页背景</label>
+
+                            <input type="file"
+                                   id="background-upload"
+                                   name="background_image"
+                                   accept="image/*">
+
+                            <input type="hidden"
+                                   id="cropped-background-data"
+                                   name="cropped_background_data">
+
+                            <div id="background-crop-panel"
+                                 class="background-crop-panel"
+                                 style="display: none;">
+
+                                <canvas id="background-crop-canvas"
+                                        width="900"
+                                        height="320"></canvas>
+
+                                <label class="crop-zoom-label">
+                                    缩放
+                                    <input type="range"
+                                           id="background-zoom"
+                                           min="1"
+                                           max="3"
+                                           step="0.01"
+                                           value="1">
+                                </label>
+
+                                <button type="button"
+                                        id="background-cancel-btn"
+                                        class="ghost-btn">
+                                    取消裁剪
+                                </button>
+                            </div>
+
+                            <button type="submit">
+                                上传背景图
+                            </button>
+                        </form>
+                    </div>
+                </details>
+            {% endif %}
         </div>
 
+        <div class="profile-section-head">
+            <h2 class="profile-post-heading">
+                {% if session.get('user_id') == user.id %}我发布的帖子{% else %}TA 发布的帖子{% endif %}
+            </h2>
+            <span class="profile-section-count">共 {{ posts | length }} 篇</span>
+        </div>
 
-        <!-- User post list -->
-        <h2 class="profile-post-heading">TA 发布的帖子</h2>
-
-        <section class="post-list profile-post-list" aria-label="TA 发布的帖子">
+        <section class="post-list profile-post-list" aria-label="用户发布的帖子">
             {% if posts %}
                 {% for post in posts %}
                     {{ post_card(post, 'profile', profile_mode=true, profile_owner=(session.get('user_id') == user.id)) }}

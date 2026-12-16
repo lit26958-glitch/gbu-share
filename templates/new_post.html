@@ -1,4 +1,5 @@
 {% extends "forum_base.html" %}
+{% from "partials/icons.html" import icon %}
 
 {% block title %}{% if edit_mode %}编辑帖子{% else %}发布帖子{% endif %}{% endblock %}
 
@@ -6,16 +7,17 @@
 {% include "partials/back_link.html" %}
 
         <div class="form-card new-post-form">
-
-            <h1>{% if edit_mode %}编辑帖子{% else %}发布帖子{% endif %}</h1>
-
-            {% if edit_mode %}
-                <p class="form-tip">
-                    标题、正文、标签、图片可以修改。
-                    附件不可修改（如需更换请删帖重发）。
-                    投票{% if existing_poll %}已锁定，只能整体删除{% else %}必须在发帖时创建，编辑时不能新增{% endif %}。
+            <header class="new-post-head">
+                <span class="section-eyebrow">社区发帖</span>
+                <h1>{% if edit_mode %}编辑帖子{% else %}发布帖子{% endif %}</h1>
+                <p class="new-post-lead">
+                    {% if edit_mode %}
+                        标题、正文、标签、图片可以修改；附件不可修改（如需更换请删帖重发）；投票{% if existing_poll %}已锁定，只能整体删除{% else %}必须在发帖时创建，编辑时不能新增{% endif %}。
+                    {% else %}
+                        写清标题、选好专题，把想分享或求助的内容整理成一段容易读的文字。
+                    {% endif %}
                 </p>
-            {% endif %}
+            </header>
 
             {% with messages = get_flashed_messages() %}
                 {% if messages %}
@@ -40,66 +42,72 @@
                   action="{% if edit_mode %}{{ url_for('posts.edit', post_id=edit_post_id) }}{% else %}{{ url_for('posts.new') }}{% endif %}">
                 {{ csrf_field() }}
 
-                <label>标题</label>
-
-                <input type="text"
-                       name="title"
-                       maxlength="200"
-                       placeholder="请输入帖子标题，最多 200 字"
-                       value="{{ draft_title or '' }}">
-
-
-                <label>
-                    标签
-                    <span class="form-tip">
-                        最多选择 {{ max_post_tags }} 个
-                    </span>
-                </label>
-
-                <div class="tag-checkbox-group">
-
-                    {% for tag in post_tags %}
-
-                        <label class="tag-checkbox">
-
-                            <input type="checkbox"
-                                   name="tags"
-                                   value="{{ tag }}"
-                                   {% if tag in selected_tags %}checked{% endif %}>
-
-                            {{ tag }}
-
-                        </label>
-
-                    {% endfor %}
-
+                <div class="form-field">
+                    <div class="field-head">
+                        <label for="post-title">标题</label>
+                        <span class="field-hint">最多 200 字</span>
+                    </div>
+                    <input type="text"
+                           id="post-title"
+                           class="post-title-input"
+                           name="title"
+                           maxlength="200"
+                           placeholder="用一句话说明你想讨论什么"
+                           value="{{ draft_title or '' }}">
                 </div>
 
-                {# 提示用户：想匿名发的话走树洞投稿（表白墙模式） #}
-                <div class="anon-warning">
-                    💡 想匿名发？请走 <a href="/tree-hole">🌳 匿名树洞</a> 投稿，
-                    内容会由树洞君审核后代为发布。
-                </div>
+                <div class="form-field">
+                    <div class="field-head">
+                        <label>专题分类</label>
+                        <span class="tag-count-hint" id="tag-count-hint">已选 {{ selected_tags | length }} / {{ max_post_tags }}</span>
+                    </div>
+                    <p class="field-help">选择最贴近内容的 {{ max_post_tags }} 个以内专题，方便同学在分类页找到这篇帖子。</p>
 
-                <div class="smart-tag-box">
-                    <div class="smart-tag-title">智能标签建议</div>
-                    <div id="smart-tag-suggestions"
-                         class="smart-tag-suggestions">
-                        <span class="smart-tag-empty">输入标题或内容后自动推荐标签</span>
+                    <div class="tag-checkbox-group">
+                        {% for tag in post_tags %}
+                            <label class="tag-checkbox">
+                                <input type="checkbox"
+                                       name="tags"
+                                       value="{{ tag }}"
+                                       {% if tag in selected_tags %}checked{% endif %}>
+                                {{ tag }}
+                            </label>
+                        {% endfor %}
+                    </div>
+
+                    {# 提示用户：想匿名发的话走树洞投稿（表白墙模式） #}
+                    <div class="anon-warning">
+                        {{ icon('info') }}
+                        <span>想匿名发？请走 <a href="/tree-hole">匿名树洞</a> 投稿，内容会由树洞君审核后代为发布。</span>
+                    </div>
+
+                    <div class="smart-tag-box" id="smart-tag-box" hidden>
+                        <div class="smart-tag-title">
+                            {{ icon('sparkles') }} 智能标签建议
+                            <span>根据标题与正文匹配，点击即可添加</span>
+                        </div>
+                        <div id="smart-tag-suggestions"
+                             class="smart-tag-suggestions"></div>
                     </div>
                 </div>
 
-
-                <label>
-                    内容
-                    <span class="form-tip">
-                        支持 Markdown 基础格式
-                    </span>
-                </label>
-
-                <textarea name="content"
-                          rows="12"
-                          placeholder="请输入帖子内容...">{{ draft_content or '' }}</textarea>
+                <div class="form-field editor-field">
+                    <div class="field-head">
+                        <label for="post-content">正文内容</label>
+                        <span class="field-hint">支持 Markdown 基础格式</span>
+                    </div>
+                    <div class="editor-toolbar" aria-hidden="true">
+                        <span>**粗体**</span>
+                        <span>`代码`</span>
+                        <span>&gt; 引用</span>
+                        <span>- 列表</span>
+                    </div>
+                    <textarea id="post-content"
+                              class="post-content-input"
+                              name="content"
+                              rows="14"
+                              placeholder="展开说说你的想法、经历或问题...">{{ draft_content or '' }}</textarea>
+                </div>
 
 
                 {% if edit_mode %}
@@ -275,6 +283,9 @@ function setupSmartTagSuggestions() {
     const titleInput = document.querySelector("input[name='title']");
     const contentInput = document.querySelector("textarea[name='content']");
     const suggestionBox = document.getElementById("smart-tag-suggestions");
+    const smartTagBox = document.getElementById("smart-tag-box");
+    const tagCountHint = document.getElementById("tag-count-hint");
+    const tagInputs = Array.from(document.querySelectorAll("input[name='tags']"));
 
     if (!titleInput || !contentInput || !suggestionBox) {
         return;
@@ -284,8 +295,14 @@ function setupSmartTagSuggestions() {
         return document.querySelectorAll("input[name='tags']:checked").length;
     }
 
+    function updateTagCount() {
+        if (tagCountHint) {
+            tagCountHint.textContent = "已选 " + checkedTagCount() + " / " + maxPostTags;
+        }
+    }
+
     function selectTag(tag) {
-        const checkbox = Array.from(document.querySelectorAll("input[name='tags']")).find(function (item) {
+        const checkbox = tagInputs.find(function (item) {
             return item.value === tag;
         });
 
@@ -299,6 +316,8 @@ function setupSmartTagSuggestions() {
         }
 
         checkbox.checked = true;
+        updateTagCount();
+        renderSuggestions();
     }
 
     function renderSuggestions() {
@@ -310,7 +329,8 @@ function setupSmartTagSuggestions() {
             }, 0);
             return { tag: tag, score: score };
         }).filter(function (item) {
-            return item.score > 0;
+            const box = tagInputs.find(function (input) { return input.value === item.tag; });
+            return item.score > 0 && box && !box.checked;
         }).sort(function (a, b) {
             return b.score - a.score;
         }).slice(0, 3);
@@ -318,18 +338,21 @@ function setupSmartTagSuggestions() {
         suggestionBox.innerHTML = "";
 
         if (!scoredTags.length) {
-            const empty = document.createElement("span");
-            empty.className = "smart-tag-empty";
-            empty.textContent = "输入标题或内容后自动推荐标签";
-            suggestionBox.appendChild(empty);
+            if (smartTagBox) {
+                smartTagBox.hidden = true;
+            }
             return;
+        }
+
+        if (smartTagBox) {
+            smartTagBox.hidden = false;
         }
 
         scoredTags.forEach(function (item) {
             const button = document.createElement("button");
             button.type = "button";
             button.className = "smart-tag-chip";
-            button.textContent = item.tag;
+            button.textContent = "+ " + item.tag;
             button.addEventListener("click", function () {
                 selectTag(item.tag);
             });
@@ -339,6 +362,13 @@ function setupSmartTagSuggestions() {
 
     titleInput.addEventListener("input", renderSuggestions);
     contentInput.addEventListener("input", renderSuggestions);
+    tagInputs.forEach(function (input) {
+        input.addEventListener("change", function () {
+            updateTagCount();
+            renderSuggestions();
+        });
+    });
+    updateTagCount();
     renderSuggestions();
 }
 

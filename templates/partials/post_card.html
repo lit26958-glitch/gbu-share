@@ -1,4 +1,4 @@
-{% from "partials/icons.html" import icon %}
+{% from "partials/icons.html" import icon, topic_icon %}
 {# 帖子列表行卡片（首页 / 专题分类 / 热门榜 / 个人主页复用）
    参数：
    - post: 帖子字典（首页/热门/个人主页字段略有差异，缺省字段自动跳过）
@@ -26,7 +26,7 @@
     {% endif %}
 
     <div class="forum-card-body">
-        <div class="forum-card-badges">
+        <div class="forum-card-head">
             {% if post.is_anonymous %}
                 <span class="forum-card-anon-badge">
                     {{ icon('leaf') }} 匿名树洞{% if post._show_real_identity %} · 仅自己可见{% endif %}
@@ -37,9 +37,10 @@
             {% endif %}
             {% for badge in post.tag_badges %}
                 <span class="topic-chip topic-{{ badge.key }}">
-                    {{ badge.icon }} {{ badge.label }}
+                    {{ topic_icon(badge.key, 'chip-icon') }} {{ badge.label }}
                 </span>
             {% endfor %}
+            <h3 class="forum-card-title" title="{{ post.title }}">{{ post.title }}</h3>
             {% if post.has_attachment %}
                 <span class="post-feature-badge" title="{{ post.attachment_filename }}">{{ icon('paperclip') }} 文件</span>
             {% endif %}
@@ -47,8 +48,6 @@
                 <span class="post-feature-badge">{{ icon('bar-chart') }} 投票</span>
             {% endif %}
         </div>
-
-        <h3 class="forum-card-title">{{ post.title }}</h3>
 
         {% if post.excerpt %}
             <p class="forum-card-excerpt">{{ post.excerpt }}</p>

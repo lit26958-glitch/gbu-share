@@ -96,11 +96,19 @@
                         <label for="post-content">正文内容</label>
                         <span class="field-hint">支持 Markdown 基础格式</span>
                     </div>
-                    <div class="editor-toolbar" aria-hidden="true">
-                        <span>**粗体**</span>
-                        <span>`代码`</span>
-                        <span>&gt; 引用</span>
-                        <span>- 列表</span>
+                    <div class="editor-toolbar" role="toolbar" aria-label="Markdown 快捷格式">
+                        <button type="button" class="editor-tool-btn" data-md-action="bold" title="粗体">
+                            <span class="editor-tool-glyph">B</span>粗体
+                        </button>
+                        <button type="button" class="editor-tool-btn" data-md-action="code" title="行内代码">
+                            <span class="editor-tool-glyph">`</span>代码
+                        </button>
+                        <button type="button" class="editor-tool-btn" data-md-action="quote" title="引用段落">
+                            <span class="editor-tool-glyph">❝</span>引用
+                        </button>
+                        <button type="button" class="editor-tool-btn" data-md-action="list" title="无序列表">
+                            <span class="editor-tool-glyph">•</span>列表
+                        </button>
                     </div>
                     <textarea id="post-content"
                               class="post-content-input"
@@ -296,9 +304,20 @@ function setupSmartTagSuggestions() {
     }
 
     function updateTagCount() {
+        const count = checkedTagCount();
         if (tagCountHint) {
-            tagCountHint.textContent = "已选 " + checkedTagCount() + " / " + maxPostTags;
+            tagCountHint.textContent = "已选 " + count + " / " + maxPostTags;
         }
+        tagInputs.forEach(function (input) {
+            if (input.checked) {
+                input.disabled = false;
+                input.closest(".tag-checkbox").classList.remove("is-disabled");
+                return;
+            }
+            const atLimit = count >= maxPostTags;
+            input.disabled = atLimit;
+            input.closest(".tag-checkbox").classList.toggle("is-disabled", atLimit);
+        });
     }
 
     function selectTag(tag) {

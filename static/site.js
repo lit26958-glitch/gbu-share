@@ -330,6 +330,9 @@
         }
     }
 
+    const REDUCED_MOTION = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const MOTION_MS = REDUCED_MOTION ? 0 : 180;
+
     function enhanceAdvancedSearch() {
         const toggle = document.querySelector(".search-scope-toggle");
         const popover = document.querySelector(".search-submit-group .search-scope-popover");
@@ -338,40 +341,443 @@
             return;
         }
 
-        function openMenu() {
-            popover.hidden = false;
-            toggle.setAttribute("aria-expanded", "true");
+        const labels = Array.from(popover.querySelectorAll("label"));
+        const radios = labels.map(function (label) {
+            return label.querySelector("input[type='radio']");
+        });
+        let activeIndex = Math.max(0, radios.findIndex(function (radio) {
+            return radio && radio.checked;
+        }));
+        let closeTimer = null;
+
+        labels.forEach(function (label) {
+            label.setAttribute("tabindex", "-1");
+        });
+
+        function syncActive(index, shouldFocus) {
+            activeIndex = index;
+            labels.forEach(function (label, idx) {
+                label.classList.toggle("is-active", idx === index);
+            });
+            if (shouldFocus && labels[index]) {
+                labels[index].focus({ preventScroll: true });
+            }
         }
 
-        function closeMenu() {
-            popover.hidden = true;
+        function openMenu() {
+            window.clearTimeout(closeTimer);
+            popover.hidden = false;
+            toggle.setAttribute("aria-expanded", "true");
+            // 先取消隐藏，再在下一帧加过渡类，避免首帧直接跳变
+            requestAnimationFrame(function () {
+                popover.classList.add("is-open");
+                labels.forEach(function (label) {
+                    label.classList.remove("is-active");
+                });
+                const checkedIndex = radios.findIndex(function (radio) {
+                    return radio && radio.checked;
+                });
+                syncActive(checkedIndex >= 0 ? checkedIndex : 0, true);
+            });
+        }
+
+        function closeMenu(returnFocus) {
+            popover.classList.remove("is-open");
             toggle.setAttribute("aria-expanded", "false");
+            labels.forEach(function (label) {
+                label.classList.remove("is-active");
+            });
+            closeTimer = window.setTimeout(function () {
+                if (!popover.classList.contains("is-open")) {
+                    popover.hidden = true;
+                }
+            }, MOTION_MS);
+            if (returnFocus) {
+                toggle.focus({ preventScroll: true });
+            }
+        }
+
+        function selectIndex(index, close) {
+            const target = radios[index];
+            if (!target) {
+                return;
+            }
+            target.checked = true;
+            target.dispatchEvent(new Event("change", { bubbles: true }));
         }
 
         toggle.addEventListener("click", function (event) {
             event.stopPropagation();
-            if (popover.hidden) {
+            if (popover.hidden || !popover.classList.contains("is-open")) {
                 openMenu();
             } else {
-                closeMenu();
+                closeMenu(false);
             }
         });
 
-        popover.querySelectorAll("input[type='radio']").forEach(function (radio) {
-            radio.addEventListener("change", closeMenu);
+        toggle.addEventListener("keydown", function (event) {
+            if (event.key === "ArrowDown") {
+                event.preventDefault();
+                openMenu();
+            }
+        });
+
+        popover.addEventListener("click", function (event) {
+            const label = event.target.closest("label");
+            if (label) {
+                // 等原生 label->radio 行为结束后再同步状态
+                window.setTimeout(function () {
+                    if (radios.some(function (radio) { return radio && radio.checked; })) {
+                        closeMenu(true);
+                    }
+                }, 0);
+            }
+        });
+
+        popover.addEventListener("keydown", function (event) {
+            const key = event.key;
+            if (key === "ArrowDown" || key === "ArrowRight") {
+                event.preventDefault();
+                syncActive((activeIndex + 1) % labels.length, true);
+            } else if (key === "ArrowUp" || key === "ArrowLeft") {
+                event.preventDefault();
+                syncActive((activeIndex - 1 + labels.length) % labels.length, true);
+            } else if (key === "Home") {
+                event.preventDefault();
+                syncActive(0, true);
+            } else if (key === "End") {
+                event.preventDefault();
+                syncActive(labels.length - 1, true);
+            } else if (key === "Enter" || key === " ") {
+                event.preventDefault();
+                selectIndex(activeIndex, true);
+            } else if (key === "Escape") {
+                event.preventDefault();
+                closeMenu(true);
+            } else if (key === "Tab") {
+                closeMenu(false);
+            }
+        });
+
+        // 兼容鼠标直接点选 radio 的场景
+        radios.forEach(function (radio) {
+            if (!radio) {
+                return;
+            }
+            radio.addEventListener("change", function () {
+                closeMenu(true);
+            });
         });
 
         document.addEventListener("click", function (event) {
             if (!popover.hidden && !popover.contains(event.target) && !toggle.contains(event.target)) {
-                closeMenu();
+                closeMenu(false);
             }
         });
 
         document.addEventListener("keydown", function (event) {
             if (event.key === "Escape" && !popover.hidden) {
-                closeMenu();
-                toggle.focus();
+                closeMenu(true);
             }
+        });
+    }
+
+    // 搜索框清空按钮：有输入才出现；输入变化中先清空当前输入，不直接跳转
+    function setupSearchClear() {
+        document.querySelectorAll(".search-form").forEach(function (form) {
+            const input = form.querySelector("input[name='keyword']");
+            const clear = form.querySelector("[data-search-clear]");
+
+            if (!input || !clear) {
+                return;
+            }
+
+            const initialValue = input.defaultValue || "";
+
+            function syncClearVisibility() {
+                const hasValue = input.value.length > 0;
+                clear.hidden = !hasValue;
+                clear.setAttribute("tabindex", hasValue ? "0" : "-1");
+            }
+
+            input.addEventListener("input", syncClearVisibility);
+
+            clear.addEventListener("click", function (event) {
+                // 输入内容与服务器关键字一致时，让链接按原逻辑清空搜索条件并跳转
+                if (input.value === initialValue && initialValue.length > 0) {
+                    return;
+                }
+                event.preventDefault();
+                input.value = "";
+                syncClearVisibility();
+                input.focus();
+            });
+
+            syncClearVisibility();
+        });
+    }
+
+    // 列表行与浮层菜单：点击切换 / 方向键 / Home / End / Esc / 点击外部关闭 / 关闭后焦点返回触发按钮
+    function setupActionMenus() {
+        const menus = Array.from(document.querySelectorAll("[data-action-menu]"));
+
+        if (!menus.length) {
+            return;
+        }
+
+        let closeTimer = null;
+
+        function itemsOf(menu) {
+            return Array.from(menu.querySelectorAll(".action-menu-item"));
+        }
+
+        function closeMenu(menu, returnFocus) {
+            const trigger = menu.querySelector(".forum-card-more");
+            const panel = menu.querySelector(".action-menu-panel");
+
+            if (!menu.classList.contains("open")) {
+                return;
+            }
+
+            menu.classList.remove("open");
+            if (trigger) {
+                trigger.setAttribute("aria-expanded", "false");
+            }
+            itemsOf(menu).forEach(function (item) {
+                item.classList.remove("is-active");
+            });
+            window.setTimeout(function () {
+                if (!menu.classList.contains("open") && panel) {
+                    panel.hidden = true;
+                    panel.classList.remove("open-up");
+                }
+            }, MOTION_MS);
+            if (returnFocus && trigger) {
+                trigger.focus({ preventScroll: true });
+            }
+        }
+
+        function closeAll(except) {
+            menus.forEach(function (menu) {
+                if (menu !== except) {
+                    closeMenu(menu, false);
+                }
+            });
+        }
+
+        function positionPanel(menu) {
+            const panel = menu.querySelector(".action-menu-panel");
+            const trigger = menu.querySelector(".forum-card-more");
+            if (!panel || !trigger) {
+                return;
+            }
+            panel.classList.remove("open-up");
+            const rect = panel.getBoundingClientRect();
+            const triggerRect = trigger.getBoundingClientRect();
+
+            // 下方空间不足（移动端还要避开底部固定导航）且上方足够时向上展开
+            const bottomInset = window.innerWidth <= 900 ? 76 : 8;
+            if (rect.bottom > window.innerHeight - bottomInset && triggerRect.top > rect.height + 16) {
+                panel.classList.add("open-up");
+            }
+        }
+
+        function openMenu(menu, focusFirst) {
+            const trigger = menu.querySelector(".forum-card-more");
+            const panel = menu.querySelector(".action-menu-panel");
+            if (!trigger || !panel) {
+                return;
+            }
+            closeAll(menu);
+            window.clearTimeout(closeTimer);
+            panel.hidden = false;
+            // 读取一次布局，确保 hidden -> 显示的过渡生效
+            void panel.offsetWidth;
+            menu.classList.add("open");
+            trigger.setAttribute("aria-expanded", "true");
+            positionPanel(menu);
+            const items = itemsOf(menu);
+            if (focusFirst && items.length) {
+                items[0].classList.add("is-active");
+                items[0].focus({ preventScroll: true });
+            }
+        }
+
+        function moveActive(menu, delta) {
+            const items = itemsOf(menu);
+            if (!items.length) {
+                return;
+            }
+            const current = items.indexOf(document.activeElement);
+            const next = current === -1
+                ? (delta > 0 ? 0 : items.length - 1)
+                : (current + delta + items.length) % items.length;
+            items.forEach(function (item, idx) {
+                item.classList.toggle("is-active", idx === next);
+            });
+            items[next].focus({ preventScroll: true });
+        }
+
+        menus.forEach(function (menu) {
+            const trigger = menu.querySelector(".forum-card-more");
+            const panel = menu.querySelector(".action-menu-panel");
+            if (!trigger || !panel) {
+                return;
+            }
+
+            trigger.addEventListener("click", function (event) {
+                event.stopPropagation();
+                if (menu.classList.contains("open")) {
+                    closeMenu(menu, false);
+                } else {
+                    openMenu(menu, true);
+                }
+            });
+
+            trigger.addEventListener("keydown", function (event) {
+                if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    openMenu(menu, true);
+                } else if (event.key === "Escape" && menu.classList.contains("open")) {
+                    event.preventDefault();
+                    closeMenu(menu, true);
+                }
+            });
+
+            panel.addEventListener("keydown", function (event) {
+                if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    moveActive(menu, 1);
+                } else if (event.key === "ArrowUp") {
+                    event.preventDefault();
+                    moveActive(menu, -1);
+                } else if (event.key === "Home") {
+                    event.preventDefault();
+                    const items = itemsOf(menu);
+                    if (items.length) {
+                        items.forEach(function (item, idx) { item.classList.toggle("is-active", idx === 0); });
+                        items[0].focus({ preventScroll: true });
+                    }
+                } else if (event.key === "End") {
+                    event.preventDefault();
+                    const items = itemsOf(menu);
+                    if (items.length) {
+                        items.forEach(function (item, idx) { item.classList.toggle("is-active", idx === items.length - 1); });
+                        items[items.length - 1].focus({ preventScroll: true });
+                    }
+                } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    closeMenu(menu, true);
+                } else if (event.key === "Tab") {
+                    closeMenu(menu, false);
+                }
+            });
+
+            panel.addEventListener("click", function (event) {
+                const item = event.target.closest(".action-menu-item");
+                if (item) {
+                    // 表单提交 / 链接跳转照常进行，仅收起菜单
+                    window.setTimeout(function () { closeMenu(menu, false); }, 0);
+                }
+            });
+
+            menu.addEventListener("focusout", function (event) {
+                if (!menu.contains(event.relatedTarget)) {
+                    closeMenu(menu, false);
+                }
+            });
+        });
+
+        document.addEventListener("click", function (event) {
+            if (!event.target.closest("[data-action-menu]")) {
+                closeAll(null);
+            }
+        });
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape") {
+                closeAll(null);
+            }
+        });
+
+        window.addEventListener("resize", function () {
+            closeAll(null);
+        });
+    }
+
+    // 发帖页 Markdown 工具栏：点击按钮插入对应格式，保持光标位置
+    function setupMarkdownToolbar() {
+        const toolbar = document.querySelector(".editor-toolbar");
+        const textarea = document.querySelector(".post-content-input");
+
+        if (!toolbar || !textarea) {
+            return;
+        }
+
+        function replaceSelection(text, selStart, selEnd) {
+            textarea.value = text.slice(0, selStart) + textarea.value.slice(selEnd);
+        }
+
+        function applyInline(marker, placeholder) {
+            const start = textarea.selectionStart;
+            const end = textarea.selectionEnd;
+            const value = textarea.value;
+            const selected = value.slice(start, end);
+            const inner = selected || placeholder;
+            const replacement = marker + inner + marker;
+            textarea.value = value.slice(0, start) + replacement + value.slice(end);
+            textarea.focus();
+            if (selected) {
+                textarea.setSelectionRange(start + marker.length, start + marker.length + inner.length);
+            } else {
+                textarea.setSelectionRange(start + marker.length, start + marker.length + inner.length);
+            }
+            textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+
+        function applyLinePrefix(prefix) {
+            const NL = String.fromCharCode(10);
+            const value = textarea.value;
+            const start = textarea.selectionStart;
+            const end = textarea.selectionEnd;
+            const lineStart = value.lastIndexOf(NL, start - 1) + 1;
+            let lineEnd = value.indexOf(NL, end);
+            if (lineEnd === -1) {
+                lineEnd = value.length;
+            }
+            const block = value.slice(lineStart, lineEnd);
+            const lines = block.split(NL);
+            const alreadyPrefixed = lines.every(function (line) {
+                return line.startsWith(prefix) || line.trim() === "";
+            });
+            const nextBlock = lines.map(function (line) {
+                if (!line.trim()) {
+                    return line;
+                }
+                if (alreadyPrefixed) {
+                    return line.slice(prefix.length);
+                }
+                return prefix + line;
+            }).join(NL);
+            textarea.value = value.slice(0, lineStart) + nextBlock + value.slice(lineEnd);
+            textarea.focus();
+            textarea.setSelectionRange(lineStart, lineStart + nextBlock.length);
+            textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+
+        toolbar.querySelectorAll("[data-md-action]").forEach(function (button) {
+            button.addEventListener("click", function () {
+                const action = button.dataset.mdAction;
+                if (action === "bold") {
+                    applyInline("**", "粗体文字");
+                } else if (action === "code") {
+                    applyInline("`", "代码");
+                } else if (action === "quote") {
+                    applyLinePrefix("> ");
+                } else if (action === "list") {
+                    applyLinePrefix("- ");
+                }
+            });
         });
     }
 
@@ -470,9 +876,38 @@
         });
 
         bindImagePreviews();
+        setupMentionPicker();
         requestAnimationFrame(function () {
             window.scrollTo({ top: scrollY });
         });
+    }
+
+    function clearFormError(form) {
+        const error = form.querySelector(".field-error");
+        if (error) {
+            error.remove();
+        }
+        form.querySelectorAll("[aria-invalid='true']").forEach(function (field) {
+            field.removeAttribute("aria-invalid");
+        });
+    }
+
+    function showFormError(form, message) {
+        clearFormError(form);
+        const textarea = form.querySelector("textarea");
+        if (textarea) {
+            textarea.setAttribute("aria-invalid", "true");
+        }
+        const error = document.createElement("p");
+        error.className = "field-error";
+        error.setAttribute("role", "alert");
+        error.textContent = message;
+        const submitButton = form.querySelector("button[type='submit']");
+        if (submitButton && submitButton.parentNode) {
+            submitButton.parentNode.insertBefore(error, submitButton);
+        } else {
+            form.appendChild(error);
+        }
     }
 
     async function readJsonResponse(response) {
@@ -491,6 +926,14 @@
     }
 
     function setupAjaxInteractions() {
+        // 评论/回复失败后，用户继续输入时清除错误态
+        document.addEventListener("input", function (event) {
+            const form = event.target.closest(".comment-form, .reply-form");
+            if (form && event.target.matches("textarea")) {
+                clearFormError(form);
+            }
+        });
+
         document.addEventListener("submit", async function (event) {
             const likeForm = event.target.closest("form[action^='/like/']");
 
@@ -500,6 +943,8 @@
 
                 if (button) {
                     button.disabled = true;
+                    button.classList.add("is-busy");
+                    button.setAttribute("aria-busy", "true");
                 }
 
                 try {
@@ -523,16 +968,29 @@
                     }
 
                     if (button) {
-                        const likedText = data.is_liked ? "已赞" : "点赞";
-                        button.textContent = "👍 " + likedText + " " + data.like_count;
-                        button.classList.toggle("liked-btn", Boolean(data.is_liked));
-                        button.blur();
+                        const liked = Boolean(data.is_liked);
+                        const label = button.querySelector(".like-label");
+                        const count = button.querySelector(".like-count");
+
+                        if (label) {
+                            label.textContent = liked ? "已赞" : "点赞";
+                        }
+                        if (count) {
+                            count.textContent = data.like_count;
+                        }
+                        if (!label && !count) {
+                            button.textContent = (liked ? "已赞 " : "点赞 ") + data.like_count;
+                        }
+                        button.classList.toggle("liked-btn", liked);
+                        button.setAttribute("aria-pressed", String(liked));
                     }
                 } catch (error) {
                     showToast("网络异常，点赞失败");
                 } finally {
                     if (button) {
                         button.disabled = false;
+                        button.classList.remove("is-busy");
+                        button.removeAttribute("aria-busy");
                     }
                 }
                 return;
@@ -546,11 +1004,16 @@
 
             event.preventDefault();
             const submitButton = commentForm.querySelector("button[type='submit']");
+            const originalText = submitButton ? submitButton.textContent : "发布";
+
+            clearFormError(commentForm);
 
             if (submitButton) {
                 submitButton.disabled = true;
-                submitButton.dataset.originalText = submitButton.textContent;
-                submitButton.textContent = "发布中...";
+                submitButton.classList.add("is-loading");
+                submitButton.setAttribute("aria-busy", "true");
+                submitButton.dataset.originalText = originalText;
+                submitButton.textContent = "发布中…";
             }
 
             try {
@@ -562,24 +1025,26 @@
                         "Accept": "application/json"
                     }
                 });
-                    const data = await readJsonResponse(response);
+                const data = await readJsonResponse(response);
 
-                    if (!response.ok || !data.ok) {
-                        if (data && data.need_login) {
-                            showLoginPrompt(data);
-                        } else {
-                            showToast(data.error || "评论发布失败");
-                        }
-                        return;
+                if (!response.ok || !data.ok) {
+                    if (data && data.need_login) {
+                        showLoginPrompt(data);
+                    } else {
+                        showFormError(commentForm, data.error || "评论发布失败，请稍后再试");
                     }
+                    return;
+                }
 
-                    await refreshPostFragments();
-                    showToast("评论已发布");
-                } catch (error) {
-                    showToast(error.message || "网络异常，评论发布失败");
-                } finally {
+                await refreshPostFragments();
+                showToast("评论已发布");
+            } catch (error) {
+                showFormError(commentForm, error.message || "网络异常，评论发布失败");
+            } finally {
                 if (submitButton) {
                     submitButton.disabled = false;
+                    submitButton.classList.remove("is-loading");
+                    submitButton.removeAttribute("aria-busy");
                     submitButton.textContent = submitButton.dataset.originalText || "发布";
                 }
             }
@@ -926,6 +1391,10 @@
 
         const NAME_CHAR = /[A-Za-z0-9_一-龥]/;
 
+        document.querySelectorAll(".mention-popup").forEach(function (el) {
+            el.remove();
+        });
+
         const popup = document.createElement("div");
         popup.className = "mention-popup";
         popup.style.display = "none";
@@ -1104,11 +1573,15 @@
             }, 120);
         });
 
-        window.addEventListener("scroll", function () {
+        if (window.__mentionScrollHandler) {
+            window.removeEventListener("scroll", window.__mentionScrollHandler);
+        }
+        window.__mentionScrollHandler = function () {
             if (currentTextarea) {
                 positionPopup();
             }
-        }, { passive: true });
+        };
+        window.addEventListener("scroll", window.__mentionScrollHandler, { passive: true });
     }
 
     function setupSubmitLoading() {
@@ -1179,12 +1652,44 @@
         const shouldOpen = box.style.display === "none" || box.hidden;
         box.style.display = shouldOpen ? "block" : "none";
         box.classList.toggle("is-expanded", shouldOpen);
+
+        const trigger = document.querySelector("[aria-controls='" + id + "']");
+        if (trigger) {
+            trigger.setAttribute("aria-expanded", String(shouldOpen));
+        }
+
+        if (shouldOpen) {
+            const textarea = box.querySelector("textarea");
+            box.scrollIntoView({ block: "nearest", behavior: REDUCED_MOTION ? "auto" : "smooth" });
+            if (textarea) {
+                textarea.focus({ preventScroll: true });
+            }
+        }
     };
+
+    // 回复框内 Esc 收起（不关闭评论输入内容）
+    document.addEventListener("keydown", function (event) {
+        if (event.key !== "Escape") {
+            return;
+        }
+        const form = event.target.closest && event.target.closest(".reply-form");
+        if (!form || !form.id) {
+            return;
+        }
+        const trigger = document.querySelector("[aria-controls='" + form.id + "']");
+        if (trigger) {
+            trigger.click();
+            trigger.focus({ preventScroll: true });
+        }
+    });
 
     document.addEventListener("DOMContentLoaded", function () {
         setupSidebar();
         promoteFlashMessages();
         enhanceAdvancedSearch();
+        setupSearchClear();
+        setupActionMenus();
+        setupMarkdownToolbar();
         setupMobileTopicPicker();
         ensureBackToTopButton();
         ensureThemeToggleButton();

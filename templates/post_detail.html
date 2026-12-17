@@ -190,12 +190,9 @@
                       class="inline-action-form">
                     {{ csrf_field() }}
                     <button type="submit"
-                            class="action-btn {% if post.is_liked %}liked-btn{% endif %}">
-                        {% if post.is_liked %}
-                            {{ icon('heart') }} 已赞 {{ post.like_count }}
-                        {% else %}
-                            {{ icon('heart') }} 点赞 {{ post.like_count }}
-                        {% endif %}
+                            class="like-action-btn {% if post.is_liked %}liked-btn{% endif %}"
+                            aria-pressed="{{ 'true' if post.is_liked else 'false' }}">
+                        {{ icon('heart') }}<span class="like-label">{% if post.is_liked %}已赞{% else %}点赞{% endif %}</span><span class="like-count">{{ post.like_count }}</span>
                     </button>
                 </form>
 
@@ -309,7 +306,9 @@
                        name="parent_id"
                        value="">
 
-                <textarea name="content"
+                <label class="sr-only" for="comment-content">评论内容</label>
+                <textarea id="comment-content"
+                          name="content"
                           maxlength="500"
                           placeholder="写下你的评论，最多 500 字...{% if not post.is_anonymous and mention_candidates %}（输入 @ 可 @ 帖子参与者）{% endif %}"></textarea>
 
@@ -426,17 +425,16 @@
                           class="inline-action-form">
                         {{ csrf_field() }}
                         <button type="submit"
-                                class="comment-like {% if comment.is_liked %}liked-btn{% endif %}">
-                            {% if comment.is_liked %}
-                                {{ icon('heart') }} 已赞 {{ comment.like_count }}
-                            {% else %}
-                                {{ icon('heart') }} 点赞 {{ comment.like_count }}
-                            {% endif %}
+                                class="comment-like {% if comment.is_liked %}liked-btn{% endif %}"
+                                aria-pressed="{{ 'true' if comment.is_liked else 'false' }}">
+                            {{ icon('heart') }}<span class="like-label">{% if comment.is_liked %}已赞{% else %}点赞{% endif %}</span><span class="like-count">{{ comment.like_count }}</span>
                         </button>
                     </form>
 
                     <button type="button"
                             class="reply-toggle"
+                            aria-expanded="false"
+                            aria-controls="reply-{{ comment.id }}"
                             onclick="toggleReply('reply-{{ comment.id }}')">
                         回复
                     </button>

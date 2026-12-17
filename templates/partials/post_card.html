@@ -4,9 +4,12 @@
    - post: 帖子字典（首页/热门/个人主页字段略有差异，缺省字段自动跳过）
    - source: 详情页浏览量来源标记（list / profile / hot-<key> / topic-pin）
    - rank: 热门榜序号（可选）
-   - can_delete: 是否渲染删除按钮（首页的作者本人 / 管理员）
+   - can_delete: 是否渲染删除入口（首页的作者本人 / 管理员）
    - profile_mode / profile_owner: 个人主页里的「主页置顶」开关 #}
 {% macro post_card(post, source='list', rank=none, can_delete=false, profile_mode=false, profile_owner=false) %}
+{% set can_edit = post.user_id and session.get('user_id') == post.user_id and not post.is_anonymous %}
+{% set has_row_actions = can_edit or can_delete or (profile_mode and profile_owner) %}
+{% set menu_id = 'post-actions-' ~ source ~ '-' ~ post.id %}
 <article class="forum-card{% if post.images %} forum-card--media{% endif %}{% if post.is_anonymous %} forum-card--anon{% endif %}"
          onclick="location.href='/post/{{ post.id }}?source={{ source }}'">
 
@@ -26,34 +29,38 @@
     {% endif %}
 
     <div class="forum-card-body">
-        <div class="forum-card-head">
-            {% if post.is_anonymous %}
-                <span class="forum-card-anon-badge">
-                    {{ icon('leaf') }} 匿名树洞{% if post._show_real_identity %} · 仅自己可见{% endif %}
-                </span>
-            {% endif %}
-            {% if post.profile_pinned %}
-                <span class="forum-card-pin-badge">{{ icon('pin') }} 个人置顶</span>
-            {% endif %}
-            {% for badge in post.tag_badges %}
-                <span class="topic-chip topic-{{ badge.key }}">
-                    {{ topic_icon(badge.key, 'chip-icon') }} {{ badge.label }}
-                </span>
-            {% endfor %}
-            <h3 class="forum-card-title" title="{{ post.title }}">{{ post.title }}</h3>
-            {% if post.has_attachment %}
-                <span class="post-feature-badge" title="{{ post.attachment_filename }}">{{ icon('paperclip') }} 文件</span>
-            {% endif %}
-            {% if post.has_poll %}
-                <span class="post-feature-badge">{{ icon('bar-chart') }} 投票</span>
-            {% endif %}
-        </div>
+        <h3 class="forum-card-title" title="{{ post.title }}">
+            <a href="/post/{{ post.id }}?source={{ source }}"
+               onclick="event.stopPropagation();">{{ post.title }}</a>
+        </h3>
 
         {% if post.excerpt %}
             <p class="forum-card-excerpt">{{ post.excerpt }}</p>
         {% endif %}
 
         <div class="forum-card-footer">
+            <div class="forum-card-tags">
+                {% if post.is_anonymous %}
+                    <span class="forum-card-anon-badge">
+                        {{ icon('leaf') }} 匿名树洞{% if post._show_real_identity %} · 仅自己可见{% endif %}
+                    </span>
+                {% endif %}
+                {% if post.profile_pinned %}
+                    <span class="forum-card-pin-badge">{{ icon('pin') }} 个人置顶</span>
+                {% endif %}
+                {% for badge in post.tag_badges %}
+                    <span class="topic-chip topic-{{ badge.key }}">
+                        {{ topic_icon(badge.key, 'chip-icon') }} {{ badge.label }}
+                    </span>
+                {% endfor %}
+                {% if post.has_attachment %}
+                    <span class="post-feature-badge" title="{{ post.attachment_filename }}">{{ icon('paperclip') }} 文件</span>
+                {% endif %}
+                {% if post.has_poll %}
+                    <span class="post-feature-badge">{{ icon('bar-chart') }} 投票</span>
+                {% endif %}
+            </div>
+
             {% if post.user_id %}
                 <a class="forum-card-author"
                    href="/user/{{ post.user_id }}"
@@ -90,30 +97,60 @@
             </span>
         </div>
 
-        {% if profile_mode and profile_owner %}
-            <form method="POST"
-                  action="/post/{{ post.id }}/profile-pin"
-                  class="forum-card-inline-form"
-                  onclick="event.stopPropagation();">
-                {{ csrf_field() }}
-                <input type="hidden" name="pinned" value="{% if post.profile_pinned %}0{% else %}1{% endif %}">
-                <button type="submit" class="text-action-btn">
-                    {{ icon('pin') }} {% if post.profile_pinned %}取消置顶{% else %}主页置顶{% endif %}
+        {% if has_row_actions %}
+            <div class="action-menu" data-action-menu>
+                <button type="button"
+                        class="forum-card-more"
+                        aria-haspopup="menu"
+                        aria-expanded="false"
+                        aria-controls="{{ menu_id }}"
+                        aria-label="更多操作"
+                        title="更多操作"
+                        onclick="event.stopPropagation();">
+                    {{ icon('more-horizontal') }}
                 </button>
-            </form>
-        {% endif %}
+                <div class="action-menu-panel"
+                     id="{{ menu_id }}"
+                     role="menu"
+                     aria-label="帖子操作"
+                     hidden
+                     onclick="event.stopPropagation();">
+                    {% if can_edit %}
+                        <a role="menuitem"
+                           class="action-menu-item"
+                           href="{{ url_for('posts.edit', post_id=post.id) }}">
+                            {{ icon('edit') }} 编辑帖子
+                        </a>
+                    {% endif %}
 
-        {% if can_delete %}
-            <form method="POST"
-                  action="/post/{{ post.id }}/delete"
-                  class="forum-card-inline-form"
-                  onclick="event.stopPropagation();"
-                  onsubmit="return confirm('确定删除这篇帖子吗？');">
-                {{ csrf_field() }}
-                <button type="submit" class="text-action-btn text-action-danger">
-                    {{ icon('trash') }} 删除
-                </button>
-            </form>
+                    {% if profile_mode and profile_owner %}
+                        <form method="POST"
+                              action="/post/{{ post.id }}/profile-pin"
+                              class="forum-card-inline-form">
+                            {{ csrf_field() }}
+                            <input type="hidden" name="pinned" value="{% if post.profile_pinned %}0{% else %}1{% endif %}">
+                            <button type="submit" role="menuitem" class="action-menu-item">
+                                {{ icon('pin') }} {% if post.profile_pinned %}取消主页置顶{% else %}主页置顶{% endif %}
+                            </button>
+                        </form>
+                    {% endif %}
+
+                    {% if can_delete %}
+                        {% if can_edit or (profile_mode and profile_owner) %}
+                            <div class="action-menu-separator" role="separator"></div>
+                        {% endif %}
+                        <form method="POST"
+                              action="/post/{{ post.id }}/delete"
+                              class="forum-card-inline-form"
+                              onsubmit="return confirm('确定删除这篇帖子吗？');">
+                            {{ csrf_field() }}
+                            <button type="submit" role="menuitem" class="action-menu-item action-menu-item--danger">
+                                {{ icon('trash') }} 删除帖子
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
         {% endif %}
     </div>
 </article>

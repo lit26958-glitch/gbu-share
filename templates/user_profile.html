@@ -261,7 +261,7 @@
         <section class="post-list profile-post-list" aria-label="用户发布的帖子">
             {% if posts %}
                 {% for post in posts %}
-                    {{ post_card(post, 'profile', profile_mode=true, profile_owner=(session.get('user_id') == user.id)) }}
+                    {{ post_card(post, 'profile', can_delete=(session.get('user_id') == user.id), profile_mode=true, profile_owner=(session.get('user_id') == user.id)) }}
                 {% endfor %}
             {% else %}
                 <div class="empty-box">TA 还没有发布过帖子。</div>

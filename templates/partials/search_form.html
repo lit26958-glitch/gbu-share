@@ -10,9 +10,12 @@
                value="{{ keyword }}"
                aria-label="搜索关键词"
                autocomplete="off">
-        {% if keyword %}
-            <a class="search-clear-btn" href="/{% if current_tag != '全部帖子' %}?tag={{ current_tag | urlencode }}{% endif %}" aria-label="清空搜索关键词" title="清空关键词">{{ icon('x') }}</a>
-        {% endif %}
+        <a class="search-clear-btn"
+           href="/{% if current_tag != '全部帖子' %}?tag={{ current_tag | urlencode }}{% endif %}"
+           data-search-clear
+           {% if not keyword %}hidden{% endif %}
+           aria-label="清空搜索关键词"
+           title="清空关键词">{{ icon('x') }}</a>
     </div>
 
     {% if current_tag != '全部帖子' %}

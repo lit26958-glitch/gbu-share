@@ -9,6 +9,8 @@
 inject_back_link 注册为 @app.context_processor。详见 COLLAB_NOTES §7.1。
 """
 
+from urllib.parse import parse_qsl, urlsplit
+
 from flask import request, url_for
 
 from .auth_helpers import _safe_next_target, _safe_same_site_url
@@ -107,6 +109,36 @@ def resolve_back_target(default_href, default_label, ignore_paths=None):
         "label": default_label,
         "hit_referrer": False,
     }
+
+
+def resolve_search_back_link():
+    """搜索结果页顶部「← 返回上一页」的链接与状态。
+
+    首页与搜索/筛选结果共用 "/" 路径，必须比较「路径 + 查询参数」才能
+    判断 referrer 是不是当前页自身（resolve_back_target 只比较 path）。
+    referrer 必须是同站且不是当前 URL；否则退回首页。
+    """
+    fallback = {"href": url_for("core.index"), "hit_referrer": False}
+    safe_referrer = _safe_same_site_url(request.referrer if request else None)
+    if not safe_referrer:
+        return fallback
+
+    try:
+        ref = urlsplit(safe_referrer)
+        current_query = sorted(
+            parse_qsl(
+                request.query_string.decode("utf-8", "replace"),
+                keep_blank_values=True,
+            )
+        )
+        referrer_query = sorted(parse_qsl(ref.query, keep_blank_values=True))
+    except ValueError:
+        return fallback
+
+    if ref.path == request.path and referrer_query == current_query:
+        return fallback
+
+    return {"href": safe_referrer, "hit_referrer": True}
 
 
 def inject_back_link():

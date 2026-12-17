@@ -22,6 +22,7 @@ from app_utils.avatars import (
     normalize_avatar_path,
     render_auto_avatar_svg,
 )
+from app_utils.back_link import resolve_search_back_link
 from app_utils.constants import (
     DEFAULT_POST_TAG,
     POST_SORT_OPTIONS,
@@ -155,6 +156,8 @@ def index():
             "total_posts": total_posts,
         }
 
+    search_back_link = resolve_search_back_link() if search_summary else None
+
     pinned_announcements = rows_to_list(db.get_pinned_announcements(limit=3))
     announcement_slots = pinned_announcements + [None] * max(0, 3 - len(pinned_announcements))
 
@@ -170,6 +173,7 @@ def index():
         current_tag=current_tag,
         current_topic_meta=get_topic_meta(current_tag) if current_tag != "全部帖子" else None,
         search_summary=search_summary,
+        search_back_link=search_back_link,
         pagination={
             "page": page,
             "total_pages": total_pages,

@@ -5,6 +5,23 @@
 {% block title %}{% if current_tag != '全部帖子' %}{{ current_tag }} · 校园论坛{% elif keyword %}搜索：{{ keyword }} · 校园论坛{% else %}GBU Share · 校园论坛{% endif %}{% endblock %}
 {% block content_class %}page-content--wide{% endblock %}
 
+{% block head_extra %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+    // 右侧「社区发现」默认收起；用户手动展开过才在首帧前恢复，避免闪烁。
+    try {
+        var stored = window.localStorage.getItem("home-rail");
+        document.documentElement.setAttribute(
+            "data-home-rail",
+            stored === "open" ? "open" : "collapsed"
+        );
+    } catch (_) {
+        document.documentElement.setAttribute("data-home-rail", "collapsed");
+    }
+})();
+</script>
+{% endblock %}
+
 {% block forum_content %}
 {% set is_home_view = (not keyword) and current_tag == '全部帖子' and pagination.page == 1 %}
 {% set hot_sections = hot_strip_sections | selectattr('cards') | list %}
@@ -32,6 +49,14 @@
                 </div>
             </section>
         {% else %}
+            {% if search_back_link %}
+                <a href="{{ search_back_link.href }}"
+                   class="back-link search-back-link"
+                   {% if search_back_link.hit_referrer %}data-back-history{% endif %}
+                   title="{{ '返回上一页' if search_back_link.hit_referrer else '返回首页' }}">
+                    ← {{ '返回上一页' if search_back_link.hit_referrer else '返回首页' }}
+                </a>
+            {% endif %}
             <div class="top-bar compact-search">
                 {% include "partials/search_form.html" %}
             </div>
@@ -65,9 +90,10 @@
                     {% for item in pinned_announcements %}
                         <a href="/announcement/{{ item.id }}" class="announcement-item">
                             <span class="announcement-pin" aria-hidden="true">{{ icon('pin') }}</span>
-                            <span class="announcement-item-main">
-                                <strong>{{ item.title }}</strong>
-                                <small><span class="announcement-author">{{ item.username }} · </span>{{ item.created_at | relative_time }}</small>
+                            <strong class="announcement-item-title" title="{{ item.title }}">{{ item.title }}</strong>
+                            <span class="announcement-item-meta">
+                                <span class="announcement-author">{{ item.username }}</span>
+                                <span class="announcement-time">{{ item.created_at | relative_time }}</span>
                             </span>
                             {{ icon('arrow-right', 'announcement-arrow') }}
                         </a>
@@ -186,42 +212,81 @@
     </div>
 
     {% if has_rail %}
-        <aside class="home-rail" aria-label="热门讨论">
+        <aside class="home-rail" id="community-discovery" aria-label="社区发现">
             <section class="rail-card">
                 <div class="rail-card-head">
-                    <h2>{{ icon('flame') }} 热门讨论</h2>
-                    <span class="rail-card-sub">根据近期互动实时统计</span>
+                    <h2>社区发现</h2>
+                    <button type="button"
+                            class="rail-collapse-btn"
+                            data-rail-collapse
+                            aria-label="收起社区发现"
+                            aria-expanded="true"
+                            aria-controls="community-discovery"
+                            title="收起社区发现">
+                        {{ icon('panel-left', 'rail-panel-icon') }}
+                    </button>
+                </div>
+
+                <div class="rail-tabs" role="tablist" aria-label="社区发现榜单">
+                    {% for section in hot_sections %}
+                        <button type="button"
+                                class="rail-tab{% if loop.first %} is-active{% endif %}"
+                                role="tab"
+                                id="rail-tab-{{ section.key }}"
+                                data-rail-tab="{{ section.key }}"
+                                aria-controls="rail-panel-{{ section.key }}"
+                                aria-selected="{{ 'true' if loop.first else 'false' }}"
+                                tabindex="{{ '0' if loop.first else '-1' }}">
+                            {{ section.label }}
+                        </button>
+                    {% endfor %}
                 </div>
 
                 {% for section in hot_sections %}
-                    {% set section_icon = 'flame' if section.key == 'today' else ('heart' if section.key == 'weekly_likes' else 'sparkles') %}
-                    <div class="rail-hot-section">
-                        <div class="rail-hot-head">
-                            <h3>{{ icon(section_icon) }} {{ section.label }}</h3>
+                    <div class="rail-panel"
+                         role="tabpanel"
+                         id="rail-panel-{{ section.key }}"
+                         data-rail-panel="{{ section.key }}"
+                         aria-labelledby="rail-tab-{{ section.key }}"
+                         {% if not loop.first %}hidden{% endif %}>
+                        <div class="rail-panel-meta">
+                            <span class="rail-panel-hint">{{ section.hint }}</span>
                             {% if section.cards | length > 3 %}
                                 <a class="rail-hot-more" href="/hot/{{ section.key }}">更多 {{ icon('arrow-right') }}</a>
                             {% endif %}
                         </div>
-                        <p class="rail-hot-hint">{{ section.hint }}</p>
-                        <ol class="rail-hot-list">
-                            {% for card in section.cards %}
-                                <li>
-                                    <a class="rail-hot-row" href="/post/{{ card.id }}?source=hot-{{ section.key }}">
-                                        <span class="rail-hot-rank{% if loop.index <= 3 %} is-top{% endif %}">{{ loop.index }}</span>
-                                        <span class="rail-hot-title" title="{{ card.title }}">{{ card.title }}</span>
-                                        <span class="rail-hot-metric">
-                                            {% if section.key == 'today' %}{{ card.comment_count }} 评论
-                                            {% elif section.key == 'weekly_likes' %}{{ card.like_count }} 赞
-                                            {% else %}{{ card.hot_metric }}{% endif %}
-                                        </span>
-                                    </a>
-                                </li>
-                            {% endfor %}
-                        </ol>
+                        {% if section.cards %}
+                            <ol class="rail-hot-list">
+                                {% for card in section.cards[:5] %}
+                                    <li>
+                                        <a class="rail-hot-row" href="/post/{{ card.id }}?source=hot-{{ section.key }}">
+                                            <span class="rail-hot-rank">{{ loop.index }}</span>
+                                            <span class="rail-hot-title" title="{{ card.title }}">{{ card.title }}</span>
+                                            <span class="rail-hot-metric">
+                                                {% if section.key == 'today' %}{{ card.comment_count }} 评论
+                                                {% elif section.key == 'weekly_likes' %}{{ card.like_count }} 赞
+                                                {% else %}{{ card.hot_metric | replace('🆕 ', '') }}{% endif %}
+                                            </span>
+                                        </a>
+                                    </li>
+                                {% endfor %}
+                            </ol>
+                        {% else %}
+                            <p class="rail-empty">这个榜单暂时还没有内容</p>
+                        {% endif %}
                     </div>
                 {% endfor %}
             </section>
         </aside>
+        <button type="button"
+                class="rail-reopen-btn"
+                data-rail-open
+                aria-label="展开社区发现"
+                aria-expanded="false"
+                aria-controls="community-discovery"
+                title="展开社区发现">
+            {{ icon('panel-left') }}
+        </button>
     {% endif %}
 </div>
 {% endblock %}

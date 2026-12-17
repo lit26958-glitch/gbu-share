@@ -1613,6 +1613,108 @@
         });
     }
 
+    // ---- 首页右侧「社区发现」：折叠/展开 + 三榜标签切换 ----
+    function setupHomeRail() {
+        const root = document.documentElement;
+        const rail = document.getElementById("community-discovery");
+        const openBtn = document.querySelector("[data-rail-open]");
+        const collapseBtn = document.querySelector("[data-rail-collapse]");
+
+        if (!rail || !openBtn || !collapseBtn) {
+            return;
+        }
+
+        const STORAGE_KEY = "home-rail";
+
+        function isOpen() {
+            return root.getAttribute("data-home-rail") === "open";
+        }
+
+        function syncButtons() {
+            const open = isOpen();
+            collapseBtn.setAttribute("aria-expanded", String(open));
+            openBtn.setAttribute("aria-expanded", String(open));
+        }
+
+        // 内联 head 脚本会先设好属性；这里只做兜底与按钮状态同步
+        if (root.getAttribute("data-home-rail") !== "open") {
+            root.setAttribute("data-home-rail", "collapsed");
+        }
+        syncButtons();
+
+        function setOpen(open) {
+            root.setAttribute("data-home-rail", open ? "open" : "collapsed");
+            try {
+                window.localStorage.setItem(STORAGE_KEY, open ? "open" : "collapsed");
+            } catch (_) { /* ignore */ }
+            syncButtons();
+        }
+
+        openBtn.addEventListener("click", function () {
+            setOpen(true);
+            collapseBtn.focus({ preventScroll: true });
+        });
+
+        collapseBtn.addEventListener("click", function () {
+            setOpen(false);
+            openBtn.focus({ preventScroll: true });
+        });
+
+        // 三个榜单标签：点击 / 方向键 / Home / End 切换，同一时间只显示一个面板
+        const tabs = Array.from(rail.querySelectorAll("[data-rail-tab]"));
+        const panels = Array.from(rail.querySelectorAll("[data-rail-panel]"));
+
+        if (!tabs.length) {
+            return;
+        }
+
+        function activateTab(tab, focusTab) {
+            const key = tab.getAttribute("data-rail-tab");
+
+            tabs.forEach(function (item) {
+                const active = item === tab;
+                item.setAttribute("aria-selected", active ? "true" : "false");
+                item.setAttribute("tabindex", active ? "0" : "-1");
+                item.classList.toggle("is-active", active);
+            });
+
+            panels.forEach(function (panel) {
+                panel.hidden = panel.getAttribute("data-rail-panel") !== key;
+            });
+
+            if (focusTab) {
+                tab.focus({ preventScroll: true });
+            }
+        }
+
+        tabs.forEach(function (tab, index) {
+            tab.addEventListener("click", function () {
+                activateTab(tab, false);
+            });
+
+            tab.addEventListener("keydown", function (event) {
+                let next = null;
+
+                if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+                    next = tabs[(index + 1) % tabs.length];
+                } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+                    next = tabs[(index - 1 + tabs.length) % tabs.length];
+                } else if (event.key === "Home") {
+                    next = tabs[0];
+                } else if (event.key === "End") {
+                    next = tabs[tabs.length - 1];
+                }
+
+                if (!next) {
+                    return;
+                }
+
+                event.preventDefault();
+                activateTab(next, true);
+            });
+        });
+    }
+
     function setupBackLinks() {
         // 「← 返回」按钮（partials/back_link.html）：
         // 服务端确认过同站 referrer 的链接带 data-back-history 标记，
@@ -1634,6 +1736,12 @@
             const link = event.target.closest("a.back-link[data-back-history]");
 
             if (!link) {
+                return;
+            }
+
+            // 新标签页打开时历史栈只有当前页，history.back() 无效；
+            // 交回原生 href（服务端已校验为同站来源页）兜底。
+            if (window.history.length <= 1) {
                 return;
             }
 
@@ -1685,6 +1793,7 @@
 
     document.addEventListener("DOMContentLoaded", function () {
         setupSidebar();
+        setupHomeRail();
         promoteFlashMessages();
         enhanceAdvancedSearch();
         setupSearchClear();
